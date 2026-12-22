@@ -1,18 +1,18 @@
-# 参与贡献 skydive-win
+# 参与贡献 skyuse-win
 
-欢迎参与！**skydive-win** 是 [Open Skydive](https://github.com/Valen-Team/open-skydive) 的 Windows 修改版。任何人都可以通过 GitHub 标准的 **Fork + Pull Request** 流程贡献代码。
+欢迎参与！**skyuse-win** 是 [Open Skydive](https://github.com/Valen-Team/open-skydive) 的 Windows 修改版。任何人都可以通过 GitHub 标准的 **Fork + Pull Request** 流程贡献代码。
 
 > GitHub 个人仓库没有“对所有人开放直接写权限”的开关：直接 `git push` 只限维护者（被加为 Collaborator/Write 的人）；其他人通过 Fork 本仓库、修改后向 `main` 提 Pull Request 来贡献，由维护者审核合并。English guide: [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 贡献流程
 
-1. 在 GitHub 上 Fork 本仓库：<https://github.com/shenwz1986/skydive-win>。
+1. 在 GitHub 上 Fork 本仓库：<https://github.com/shenwz1986/skyuse-win>。
 2. 克隆你的 Fork，并添加上游仓库：
 
    ```powershell
-   git clone https://github.com/<你的用户名>/skydive-win.git
-   cd skydive-win
-   git remote add upstream https://github.com/shenwz1986/skydive-win.git
+   git clone https://github.com/<你的用户名>/skyuse-win.git
+   cd skyuse-win
+   git remote add upstream https://github.com/shenwz1986/skyuse-win.git
    git fetch upstream
    git switch -c fix/short-topic upstream/main
    ```
@@ -39,7 +39,7 @@
 
 ## 千万不要提交密钥
 
-`skydive-win` 会控制真实 Windows 桌面，并可能调用付费模型 API。请务必把密钥留在本地：
+`skyuse-win` 会控制真实 Windows 桌面，并可能调用付费模型 API。请务必把密钥留在本地：
 
 - **不要**提交 `.env`、`.env.*`（`.env.example` 除外）、API Key、token、Cookie、日志或含密钥的截图。
 - 用 `.env.example` 作为模板，真实 Key 只放在本地被 `.gitignore` 忽略的 `.env` 里。
@@ -56,7 +56,7 @@
 
 - 一个 PR 聚焦一个主题，避免混入无关改动。
 - 保留上游版权、`LICENSE`、`NOTICE` 和署名；修改部分同样以 Apache-2.0 发布。
-- 涉及用户可见行为时，同步更新文档（`README.md`、`README.zh-CN.md`、`docs/skydive-win.md`、`docs/skydive-win.zh-CN.md`）。
+- 涉及用户可见行为时，同步更新文档（`README.md`、`README.zh-CN.md`、`docs/skyuse-win.md`、`docs/skyuse-win.zh-CN.md`）。
 - 新增依赖尽量少，并在 PR 里说明必要性。
 - 实时模式/棋类相关改动请附上实测耗时和测试条件（Windows 版本、屏幕分辨率/缩放、是否框选工作区）。
 - 大功能建议先开 Issue/Discussion 对齐方案，再动手实现。
@@ -70,7 +70,7 @@
 - 已脱敏的日志（实时模式日志：`%APPDATA%\Open Skydive\realtime.log`）；
 - 必要的截图（请先去掉密钥与个人信息）。
 
-一般问题与想法可以在 [Discussions](https://github.com/shenwz1986/skydive-win/discussions) 或 Issue 里讨论。
+一般问题与想法可以在 [Discussions](https://github.com/shenwz1986/skyuse-win/discussions) 或 Issue 里讨论。
 
 ## 许可证
 

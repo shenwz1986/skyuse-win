@@ -1,6 +1,6 @@
-# skydive-win
+# skyuse-win
 
-**skydive-win** 是 [Open Skydive](https://github.com/Valen-Team/open-skydive)（Apache-2.0）的 Windows 修改版；当前已融合上游 **v0.6.1**，并保留本仓库的实时模式、全自动模式与棋类/游戏自动化能力。
+**skyuse-win** 是 [Open Skydive](https://github.com/Valen-Team/open-skydive)（Apache-2.0）的 Windows 修改版；当前已融合上游 **v0.6.1**，并保留本仓库的实时模式、全自动模式与棋类/游戏自动化能力。
 
 在上游基础上新增：
 
@@ -12,8 +12,8 @@
 - **实时守卫**：重复且画面无变化的动作先获得一次纠正反馈，再重复就停止；`click2` 第一步没有可见变化时取消第二步点击。
 - **上游 v0.6.1**：Windows 高 DPI/UIPI/SendInput 修复、自动执行常规操作、暂停/续跑检查点、网址直达、启动引导与浮窗、一行安装脚本、更新器、MCP 增强等。
 
-- **中文说明（详细）:** [docs/skydive-win.zh-CN.md](docs/skydive-win.zh-CN.md)
-- **English guide:** [docs/skydive-win.md](docs/skydive-win.md)
+- **中文说明（详细）:** [docs/skyuse-win.zh-CN.md](docs/skyuse-win.zh-CN.md)
+- **English guide:** [docs/skyuse-win.md](docs/skyuse-win.md)
 - **实时模式配置:** 在 `.env` 中填写 `SKYDIVE_REALTIME_API_KEY`（不要提交），然后到控制设置选择 **实时模式**。
 - **参与贡献:** 任何人均可通过 **Fork + Pull Request** 参与；见 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md) / [English](CONTRIBUTING.md)，问题与想法可用 Issues 或 Discussions。
 

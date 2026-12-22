@@ -1,18 +1,18 @@
-# Contributing to skydive-win
+# Contributing to skyuse-win
 
-Thanks for your interest! **skydive-win** is a Windows-focused fork of [Open Skydive](https://github.com/Valen-Team/open-skydive). Everyone is welcome to contribute through the standard GitHub **fork + pull request** workflow.
+Thanks for your interest! **skyuse-win** is a Windows-focused fork of [Open Skydive](https://github.com/Valen-Team/open-skydive). Everyone is welcome to contribute through the standard GitHub **fork + pull request** workflow.
 
 > GitHub personal repositories do not have a "public write" switch. Direct `git push` is limited to maintainers (collaborators with write access); everyone else contributes by forking this repository and opening a pull request against `main`. Maintainers review and merge PRs. See [中文贡献指南](CONTRIBUTING.zh-CN.md).
 
 ## Workflow
 
-1. Fork this repository on GitHub: <https://github.com/shenwz1986/skydive-win>.
+1. Fork this repository on GitHub: <https://github.com/shenwz1986/skyuse-win>.
 2. Clone your fork and add the upstream remote:
 
    ```powershell
-   git clone https://github.com/<your-name>/skydive-win.git
-   cd skydive-win
-   git remote add upstream https://github.com/shenwz1986/skydive-win.git
+   git clone https://github.com/<your-name>/skyuse-win.git
+   cd skyuse-win
+   git remote add upstream https://github.com/shenwz1986/skyuse-win.git
    git fetch upstream
    git switch -c fix/short-topic upstream/main
    ```
@@ -39,7 +39,7 @@ Thanks for your interest! **skydive-win** is a Windows-focused fork of [Open Sky
 
 ## Never commit secrets
 
-`skydive-win` controls a real Windows desktop and can talk to paid model APIs. Keep secrets out of the repository:
+`skyuse-win` controls a real Windows desktop and can talk to paid model APIs. Keep secrets out of the repository:
 
 - Do **not** commit `.env`, `.env.*` (except `.env.example`), API keys, tokens, cookies, logs or screenshots containing keys.
 - Use `.env.example` as the template; keep real keys in a local, git-ignored `.env`.
@@ -56,7 +56,7 @@ Thanks for your interest! **skydive-win** is a Windows-focused fork of [Open Sky
 
 - Keep pull requests focused; one topic per PR.
 - Preserve upstream copyright, `LICENSE`, `NOTICE` and attribution; modifications remain Apache-2.0.
-- For user-facing behavior, update the relevant docs (`README.md`, `README.zh-CN.md`, `docs/skydive-win.md`, `docs/skydive-win.zh-CN.md`).
+- For user-facing behavior, update the relevant docs (`README.md`, `README.zh-CN.md`, `docs/skyuse-win.md`, `docs/skyuse-win.zh-CN.md`).
 - Keep new dependencies minimal and explain why they are needed.
 - For realtime/chess changes, report measured latency and test conditions (Windows version, screen resolution/scaling, whether you cropped the workspace).
 - For large features, open an issue/discussion first so design can be agreed before implementation.
@@ -70,7 +70,7 @@ Use the GitHub issue templates. Include:
 - logs with secrets/tokens redacted (`%APPDATA%\Open Skydive\realtime.log` for realtime mode);
 - screenshots when useful, with keys/personal information removed.
 
-For general questions and ideas, use [Discussions](https://github.com/shenwz1986/skydive-win/discussions) or open an issue.
+For general questions and ideas, use [Discussions](https://github.com/shenwz1986/skyuse-win/discussions) or open an issue.
 
 ## License
 

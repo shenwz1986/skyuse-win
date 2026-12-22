@@ -1,10 +1,10 @@
-# skydive-win 使用与开发说明
+# skyuse-win 使用与开发说明
 
-**skydive-win** 是一个面向 Windows 的 [Open Skydive](https://github.com/Valen-Team/open-skydive) 修改版：当前已融合上游 **v0.6.1**，保留原有的语音/文字控制桌面、练习画布与 MCP 能力，并新增全自动执行、豆包 Seed-Realtime 实时屏幕流、双模式设置、鼠标指向快捷指令、**Windows UIA 控件层/点击吸附**以及棋类/游戏自动化支持。
+**skyuse-win** 是一个面向 Windows 的 [Open Skydive](https://github.com/Valen-Team/open-skydive) 修改版：当前已融合上游 **v0.6.1**，保留原有的语音/文字控制桌面、练习画布与 MCP 能力，并新增全自动执行、豆包 Seed-Realtime 实时屏幕流、双模式设置、鼠标指向快捷指令、**Windows UIA 控件层/点击吸附**以及棋类/游戏自动化支持。
 
 - 许可证：[Apache-2.0](../LICENSE)（与上游一致）
 - 上游项目：<https://github.com/Valen-Team/open-skydive>
-- 应用内名称与安装包名仍为 **Open Skydive**，目的是保持上游打包、安装路径与升级兼容；仓库和 npm 包名为 **skydive-win**。
+- 应用内名称与安装包名仍为 **Open Skydive**，目的是保持上游打包、安装路径与升级兼容；仓库和 npm 包名为 **skyuse-win**。
 
 ## 1. 新增功能
 
@@ -55,7 +55,7 @@
 
 ### 1.5 上游 v0.6.1 融合
 
-本版本以 Open Skydive **v0.6.1**（2026-12-18 发布）为基线重新合并，完整保留上游的 Windows 改进与新功能，同时保留 skydive-win 的实时/全自动/双模式/棋类能力：
+本版本以 Open Skydive **v0.6.1**（2026-12-18 发布）为基线重新合并，完整保留上游的 Windows 改进与新功能，同时保留 skyuse-win 的实时/全自动/双模式/棋类能力：
 
 - **Windows 修复**：高分屏物理像素截图、虚拟桌面 SendInput 指针移动/拖拽、UIPI 下安全关闭、输入接管、IME 快捷键等；
 - **自动执行**：上游「自动执行常规操作（仅发送与高风险前确认）」与「合并确认连续键盘输入」；本仓库的「全自动模式（跳过全部确认）」作为更强的可选模式保留，开启时会关闭上游这两项；
@@ -65,7 +65,7 @@
 
 ### 1.6 鼠标指向快捷指令（融合 OpenSkydive-Windows 思路）
 
-我们下载并研究了独立的 Windows 版 `cyanseek/OpenSkydive-Windows`（v0.8.1，C#/WPF 便携版），把其中最有价值的“鼠标指向”交互移植进了 skydive-win：
+我们下载并研究了独立的 Windows 版 `cyanseek/OpenSkydive-Windows`（v0.8.1，C#/WPF 便携版），把其中最有价值的“鼠标指向”交互移植进了 skyuse-win：
 
 - **`点击这里` / `click here`**：点击当前鼠标所在的屏幕位置（按当前工作区换算为 0-1000 坐标）；适合用户已经用手指/鼠标指好的按钮，避免模型从截图猜坐标。
 - **`点击它` / `click it`**：点击最近一次标注（`mark`）的位置，可跨任务沿用；清除标注后失效。
@@ -176,4 +176,4 @@ npm test
 
 ## 8. 参与贡献
 
-公开仓库允许任何人 **Fork + Pull Request**；直接 push 只限维护者。流程、测试要求与密钥安全规范见 [CONTRIBUTING.zh-CN.md](../CONTRIBUTING.zh-CN.md)；问题与想法可通过 [Issues](https://github.com/shenwz1986/skydive-win/issues) 或 [Discussions](https://github.com/shenwz1986/skydive-win/discussions) 提出。
+公开仓库允许任何人 **Fork + Pull Request**；直接 push 只限维护者。流程、测试要求与密钥安全规范见 [CONTRIBUTING.zh-CN.md](../CONTRIBUTING.zh-CN.md)；问题与想法可通过 [Issues](https://github.com/shenwz1986/skyuse-win/issues) 或 [Discussions](https://github.com/shenwz1986/skyuse-win/discussions) 提出。

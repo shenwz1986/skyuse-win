@@ -1,5 +1,5 @@
-skydive-win
-===========
+skyuse-win
+==========
 
 This repository is a modified version of Open Skydive:
 
@@ -9,7 +9,7 @@ Open Skydive is licensed under the Apache License, Version 2.0 (see LICENSE).
 Copyright and attribution for the original work remain with the Open Skydive
 authors and contributors.
 
-Modifications in skydive-win are released under the same Apache License 2.0:
+Modifications in skyuse-win are released under the same Apache License 2.0:
 
 - Full-auto desktop mode (autoApprove) and simplified two-mode settings.
 - Doubao Seed-Realtime screen-stream planner, short trigger audio, early text

@@ -1,5 +1,5 @@
 {
-  "name": "skydive-win",
+  "name": "skyuse-win",
   "productName": "Open Skydive",
   "private": true,
   "version": "0.6.1",
@@ -7,11 +7,11 @@
   "description": "Steer a desktop with speech, text and live annotations. Windows-focused fork with full-auto mode, Doubao Seed-Realtime screen streaming and game automation.",
   "repository": {
     "type": "git",
-    "url": "https://github.com/shenwz1986/skydive-win.git"
+    "url": "https://github.com/shenwz1986/skyuse-win.git"
   },
-  "homepage": "https://github.com/shenwz1986/skydive-win#readme",
+  "homepage": "https://github.com/shenwz1986/skyuse-win#readme",
   "bugs": {
-    "url": "https://github.com/shenwz1986/skydive-win/issues"
+    "url": "https://github.com/shenwz1986/skyuse-win/issues"
   },
   "type": "module",
   "main": "desktop/main.mjs",

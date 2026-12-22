@@ -1,6 +1,6 @@
-# skydive-win
+# skyuse-win
 
-**skydive-win** is a Windows-focused fork of [Open Skydive](https://github.com/Valen-Team/open-skydive) (Apache-2.0), now rebased on upstream **v0.6.1** plus this fork's realtime, full-auto and game-automation layer.
+**skyuse-win** is a Windows-focused fork of [Open Skydive](https://github.com/Valen-Team/open-skydive) (Apache-2.0), now rebased on upstream **v0.6.1** plus this fork's realtime, full-auto and game-automation layer.
 
 What this fork adds on top of upstream:
 
@@ -12,8 +12,8 @@ What this fork adds on top of upstream:
 - **Realtime guard** — repeated unchanged actions get one corrective feedback turn, then stop; a `click2` whose first click produced no visible change cancels the second click.
 - **Upstream v0.6.1** — Windows HiDPI/UIPI/SendInput fixes, auto-run for routine steps, checkpointed pause/resume, browser direct navigation, Welcome/startup flow, one-line installers, updater, MCP improvements and more.
 
-- **Chinese guide / 中文说明:** [docs/skydive-win.zh-CN.md](docs/skydive-win.zh-CN.md)
-- **English guide:** [docs/skydive-win.md](docs/skydive-win.md)
+- **Chinese guide / 中文说明:** [docs/skyuse-win.zh-CN.md](docs/skyuse-win.zh-CN.md)
+- **English guide:** [docs/skyuse-win.md](docs/skyuse-win.md)
 - **Realtime setup:** set `SKYDIVE_REALTIME_API_KEY` in `.env` (never commit it), then choose **Realtime mode** in Control settings.
 - **Contributing:** everyone is welcome via **fork + pull request**; see [CONTRIBUTING.md](CONTRIBUTING.md) / [中文贡献指南](CONTRIBUTING.zh-CN.md). Use Issues or Discussions for bugs and ideas.
 

@@ -1,6 +1,6 @@
-# skydive-win
+# skyuse-win
 
-**skydive-win** is a Windows-focused fork of [Open Skydive](https://github.com/Valen-Team/open-skydive) (Apache-2.0), rebased on upstream **v0.6.1** and adding:
+**skyuse-win** is a Windows-focused fork of [Open Skydive](https://github.com/Valen-Team/open-skydive) (Apache-2.0), rebased on upstream **v0.6.1** and adding:
 
 - **Full-auto mode** — skips every approval for desktop clicks, typing, keys and drags; forces single-brain, removes the countdown and relaxes repeated-action/unchanged-screen guards. Mouse takeover and double-Esc exit stay enabled.
 - **Doubao Seed-Realtime screen streaming** — ≤2 FPS JPEG screen frames to `wss://openspeech.bytedance.com/api/v3/realtime` (model `1.3.0.0`), a ~1.07 s spoken “继续” trigger, JSON actions parsed as soon as text completes, `click2` (click two points in one turn), frame-size/backpressure limits, audio priority and idle keep-alive.
@@ -12,7 +12,7 @@
 
 We downloaded and studied the standalone Windows app `cyanseek/OpenSkydive-Windows` (v0.8.1, C#/WPF) and ported its pointer-guided interaction (`click here` / `click it`). Its native Windows OCR, UIA minimized-window reading/app launch and Excel/PowerPoint chart editing were evaluated but not ported (they require separate native Windows components).
 
-The in-app brand and installer name remain **Open Skydive** for upstream packaging compatibility; the repository and npm package are named **skydive-win**.
+The in-app brand and installer name remain **Open Skydive** for upstream packaging compatibility; the repository and npm package are named **skyuse-win**.
 
 ## Quick start
 
@@ -87,7 +87,7 @@ npm test
 
 ## License and credits
 
-Based on [Valen-Team/Open Skydive](https://github.com/Valen-Team/open-skydive), licensed under Apache License 2.0. Original copyrights belong to their respective authors; modifications in this repository are released under the same license. See [LICENSE](../LICENSE) and [skydive-win.zh-CN.md](skydive-win.zh-CN.md) (Chinese, more detail).
+Based on [Valen-Team/Open Skydive](https://github.com/Valen-Team/open-skydive), licensed under Apache License 2.0. Original copyrights belong to their respective authors; modifications in this repository are released under the same license. See [LICENSE](../LICENSE) and [skyuse-win.zh-CN.md](skyuse-win.zh-CN.md) (Chinese, more detail).
 
 ## Contributing
 
