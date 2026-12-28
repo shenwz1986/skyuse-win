@@ -85,6 +85,7 @@ const sources = {
     'session.mjs',
     'stall-guard.mjs',
     'realtime-tools.mjs',
+    'realtime-frames.mjs',
     'viewport.mjs',
   ],
   ui: [

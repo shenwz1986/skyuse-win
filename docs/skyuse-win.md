@@ -94,6 +94,24 @@ Tool actions now carry the visual evidence of the decision frame instead of bein
 - **Receipt enrichment**: each receipt now includes `decision_epoch` (frame id when the call arrived) and `stale` (only on stale rejection); `screen_epoch` is the latest frame id at receipt time; `visual` keeps `pixels_changed/target/body/relevant` so the model can distinguish a real visual change from noise.
 - **Verification**: new unit tests cover `realtimeStaleDecision`, metadata preservation and stale receipts. A post-P1 live realtime regression (tools mode) still hit both buttons (2/2) and finished with `ui_done`; receipts showed `decision_epoch:"frame_2" → screen_epoch:"frame_5"` with no false stale rejection. A real race-condition injection (screen changes between decision and execution) is not yet automated live; it is covered by unit tests and the code path.
 
+## Change-gated frame upload (frame gate) and realtime ROI crop
+
+The realtime frame loop no longer blindly uploads every 2 FPS screenshot:
+
+- **Change gate (on by default)**: the first 2 frames are always uploaded as warm-up. After that, a frame is uploaded immediately only when `visualEvidence`/`compareEvidence` reports **`relevant=true`** (target area / broad body / list change). Floating-panel status text, cursor movement and JPEG noise may set `pixels_changed=true` on a full desktop frame, but do not trigger an upload.
+- **Heartbeat**: on a static screen, one frame is uploaded every `SKYDIVE_REALTIME_HEARTBEAT_MS` (default **1500 ms**), so the model always has a current view; a small edit such as typing appears by the next heartbeat.
+- **Fail open**: missing evidence/comparator or a comparison error uploads the frame; `SKYDIVE_REALTIME_FRAME_GATE=0` disables gating and restores one upload per 500 ms.
+- **Logs**: each upload logs `frame.upload {frame, reason:"warmup|changed|heartbeat|no_evidence|gate_off", bytes}`; skips log `frame.skip N unchanged` (first and every 10th); the existing `frame` log remains.
+- **Realtime ROI crop**: `SKYDIVE_REALTIME_ROI="x,y,w,h"` uses **0–1 fractions of the primary display** (e.g. `0.44,0.48,0.46,0.52` for a lower-right app window). It reuses the existing `session.config.region` / `Control.area` / `snapshot` path:
+  - only the ROI is captured and scaled for upload;
+  - the model's 0–1000 coordinates, `ui_click` UIA target rectangles/centres, `uiSnap`, click mapping and receipt `uia`/coordinates all share the ROI coordinate space;
+  - the floating panel is still masked; invalid or <120×80 ROI errors at configure time; unset/empty means full screen;
+  - currently configured via `.env`/environment only (no launch-form picker yet).
+- **Measured** (installed app, real Seed-Realtime key, external WPF test window, tools mode):
+  - Full screen: **4 uploads** (2 warm-up + 2 heartbeat), 3 skips, ≈86–87 KB/frame; both UIA clicks hit, `ui_done` completed, total 8.60 s; no false stale rejection.
+  - ROI=`0.44,0.48,0.46,0.52`: 5 uploads (including one `changed`), 2 skips, ≈**18 KB/frame (≈−79%)**; both UIA clicks still hit the physical buttons (`screen=1084,701` / `wpf second`); receipt coordinates become ROI-normalised (e.g. `ui_click` x=271,y=325; UIA control x=441,y=414,w=340,h=178), and the crop makes the button focus change show up as `changed:true, relevant:true`; total 6.89 s (single sample; model latency varies).
+  - New `tests/realtime-frames.test.mjs` (4 tests) covers warm-up, relevant-only trigger, heartbeat and fail-open; full suite **798 tests: 795 pass, 3 skip, 0 fail**.
+
 ## Measured performance (Windows 10, 1920×1080, 125% scaling)
 
 | Metric | Result |
@@ -111,7 +129,7 @@ Tool actions now carry the visual evidence of the decision frame instead of bein
 npm test
 ```
 
-794 tests: 791 pass, 3 skip, 0 fail on the development machine. The suite includes upstream v0.6.1 tests, realtime action parsing (`click2`), realtime/auto configuration tests, pointer-shortcut tests, and new UIA snapping/protocol/timeout tests and realtime no-progress/click2 guard tests and native tool mapping/receipt tests and stale-frame decision tests.
+798 tests: 795 pass, 3 skip, 0 fail on the development machine. The suite includes upstream v0.6.1 tests, realtime action parsing (`click2`), realtime/auto configuration tests, pointer-shortcut tests, and new UIA snapping/protocol/timeout tests and realtime no-progress/click2 guard tests and native tool mapping/receipt tests and stale-frame decision tests and frame-gate tests.
 
 ## Limitations and safety
 

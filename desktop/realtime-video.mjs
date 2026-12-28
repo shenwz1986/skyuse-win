@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import WebSocket from 'ws'
 import { action, realtimeClick2First } from '../src/actions.mjs'
 import { REALTIME_TOOLS } from '../src/realtime-tools.mjs'
+import { shouldUploadRealtimeFrame } from '../src/realtime-frames.mjs'
 
 export const REALTIME_URL = 'wss://openspeech.bytedance.com/api/v3/realtime'
 export const REALTIME_MODEL = '1.3.0.0'
@@ -114,6 +115,9 @@ export class RealtimeScreenPlanner {
     voice = 'zh_female_vv_jupiter_bigtts',
     captureFrame,
     frameEvidence = null,
+    frameCompare = null,
+    frameGate = true,
+    frameHeartbeatMs = 1500,
     tools = REALTIME_TOOLS,
     promptPcm = DEFAULT_PROMPT,
     onText = () => {},
@@ -128,6 +132,9 @@ export class RealtimeScreenPlanner {
     this.voice = voice
     this.captureFrame = captureFrame
     this.frameEvidence = frameEvidence
+    this.frameCompare = frameCompare
+    this.frameGate = frameGate !== false
+    this.frameHeartbeatMs = frameHeartbeatMs
     this.tools = Array.isArray(tools) ? tools : []
     this.promptPcm = promptPcm
     this.onText = onText
@@ -146,6 +153,8 @@ export class RealtimeScreenPlanner {
     this.lastFrameHash = null
     this.lastFrameEvidence = null
     this.lastFrameId = null
+    this.lastFrameSentAt = 0
+    this.frameSkipped = 0
     this.readyTimer = null
     this.failConnection = null
     this.sendingPrompt = false
@@ -381,18 +390,44 @@ export class RealtimeScreenPlanner {
       const image =
         typeof frame === 'string' && frame.startsWith('data:') ? frame.slice(frame.indexOf(',') + 1) : frame
       if (!this.closed && typeof image === 'string' && image.length) {
+        let currentEvidence = null
+        if (typeof this.frameEvidence === 'function') {
+          try {
+            currentEvidence = this.frameEvidence('data:image/jpeg;base64,' + image) ?? null
+          } catch {
+            currentEvidence = null
+          }
+        }
+        const now = Date.now()
+        const gate = this.frameGate
+          ? shouldUploadRealtimeFrame({
+              previous: this.lastFrameEvidence,
+              current: currentEvidence,
+              compare: this.frameCompare,
+              frameNo: this.frameNo,
+              lastSentAt: this.lastFrameSentAt,
+              now,
+              heartbeatMs: this.frameHeartbeatMs,
+            })
+          : { upload: true, reason: 'gate_off' }
+        if (!gate.upload) {
+          this.frameSkipped++
+          if (this.frameSkipped === 1 || this.frameSkipped % 10 === 0)
+            this.onLog?.('frame.skip', `${this.frameSkipped} ${gate.reason}`)
+          return
+        }
         const frameId = 'frame_' + (this.frameNo + 1)
         this.lastFrameId = frameId
         this.lastFrameHash = createHash('sha256').update(image).digest('hex')
-        if (typeof this.frameEvidence === 'function') {
-          try {
-            this.lastFrameEvidence = this.frameEvidence('data:image/jpeg;base64,' + image) ?? null
-          } catch {
-            this.lastFrameEvidence = null
-          }
-        }
+        this.lastFrameEvidence = currentEvidence
+        this.lastFrameSentAt = now
+        this.frameSkipped = 0
         this.frameNo++
         this.#send({ type: 'input_image_buffer.append', image, frame_id: frameId })
+        this.onLog?.(
+          'frame.upload',
+          JSON.stringify({ frame: frameId, reason: gate.reason, bytes: Math.round((image.length * 3) / 4 / 1024) }),
+        )
         if (this.frameNo <= 3 || this.frameNo % 20 === 0)
           this.onLog?.('frame', `#${this.frameNo} ${Math.round((image.length * 3) / 4 / 1024)}KB buffered=${this.ws?.bufferedAmount ?? 0}`)
       }

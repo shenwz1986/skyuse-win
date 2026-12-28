@@ -134,6 +134,24 @@ Windows 以前只有 macOS AX 有“控件 ID”能力；本版本补上 **Windo
 - **回执增强**：每条回执新增 `decision_epoch`（模型决定时的帧号）与 `stale`（仅过期拒绝时为 `true`）；`screen_epoch` 仍是回执时的最新帧号；`visual` 保留 `pixels_changed/target/body/relevant` 四项，便于模型区分“画面变了”和“仅是噪声”。
 - **验证**：新增 `realtimeStaleDecision` / 元数据 / 过期回执单测；P1 后的安装版真实实时回归（`tools` 模式）仍为 2/2 按钮命中、`ui_done` 完成，回执如 `decision_epoch:"frame_2" → screen_epoch:"frame_5"`，未出现误判过期；`action.stale` 的**真实竞争条件**（决策后界面变化）尚未做自动化 live 注入测试，由单测与代码路径覆盖。
 
+### 1.11 变化触发上传（frame gate）与实时 ROI 裁剪
+
+为降低实时视频上行和推理噪声，帧循环不再无条件上传每一张 2 FPS 截图：
+
+- **变化触发上传**：默认开启。前 2 帧作为 warm-up 总是上传；之后只有 `visualEvidence`/`compareEvidence` 判定 **`relevant=true`**（目标区域 / 大面积 / 列表变化）才立即上传。全屏画面里的悬浮面板状态、光标移动、JPEG 噪声虽然可能让 `pixels_changed=true`，但不会触发上传。
+- **心跳帧**：画面静止时每 `SKYDIVE_REALTIME_HEARTBEAT_MS`（默认 **1500ms**）上传一帧，保证模型始终有当前画面；小范围改动（如输入框文字）最迟在下一次心跳被看到。
+- **失败开放**：没有证据对象或比较函数、比较抛错时直接上传，绝不因门控逻辑丢画面；`SKYDIVE_REALTIME_FRAME_GATE=0` 可关闭门控回到每 500ms 一帧。
+- **日志**：每次上传记录 `frame.upload {frame, reason:"warmup|changed|heartbeat|no_evidence|gate_off", bytes}`；跳过时记录 `frame.skip N unchanged`（首个及每 10 次）。`frame` 仍保留每 20 帧的字节/背压日志。
+- **实时 ROI 裁剪**：`SKYDIVE_REALTIME_ROI="x,y,w,h"` 为主屏的 **0–1 比例**（例如 `0.44,0.48,0.46,0.52` 覆盖右下主要窗口）。配置后复用现有 `session.config.region` / `Control.area` / `snapshot` 路径：
+  - 帧流只截取 ROI 并缩放上传（体积显著下降）；
+  - 模型的 0–1000 坐标、`ui_click` 的 UIA 目标矩形/中心、`uiSnap`、点击映射、回执里的 `uia`/坐标都自动使用同一 ROI 坐标系；
+  - 悬浮面板遮挡仍按原机制打码；ROI 无效或小于 120×80 时在 configure 阶段报错；不设置或设为空则仍为全屏。
+  - 当前通过 `.env`/环境变量配置，尚未加到启动表单的 UI 选择器。
+- **实测**（安装版 + 真实 Seed-Realtime Key + 外部 WPF 测试窗；`tools` 模式）：
+  - 全屏：上传 **4 帧**（2 warm-up + 2 heartbeat），跳过 3 帧，约 86–87KB/帧；两次 UIA 点击均命中，`ui_done` 完成，总耗时 8.60s；无过期误判。
+  - ROI=`0.44,0.48,0.46,0.52`：上传 5 帧（含 1 次 changed），跳过 2 帧，约 **18KB/帧（约 −79%）**；两次 UIA 点击仍命中物理按钮（`screen=1084,701` / `wpf second`），回执坐标变为 ROI 归一化值（如 `ui_click` x=271,y=325；UIA 控件 x=441,y=414,w=340,h=178），且由于裁剪放大，按钮焦点变化在 ROI 中表现为 `changed:true, relevant:true`；总耗时 6.89s（单次样本，模型时延有波动）。
+  - 新增 `tests/realtime-frames.test.mjs`（4 项）覆盖 warm-up、relevant 触发、心跳、缺失证据失败开放；全量测试 **798 项：795 通过、3 跳过、0 失败**。
+
 ## 2. 配置
 
 复制 `.env.example` 为 `.env`，按需填写。**不要提交 `.env`，不要把真实 Key 写进代码、README 或截图。**
@@ -169,7 +187,7 @@ npm start
 npm test
 ```
 
-- 全量单元测试：**794 项，791 通过、3 跳过、0 失败**（本机实测；含上游 v0.6.1 测试、实时动作解析测试、指针快捷测试，以及新增的 UIA 吸附/协议/超时测试、实时无效动作守卫/click2 首击测试、Seed-Realtime 原生工具映射/回执测试、帧代际过期判定测试）
+- 全量单元测试：**798 项，795 通过、3 跳过、0 失败**（本机实测；含上游 v0.6.1 测试、实时动作解析测试、指针快捷测试，以及新增的 UIA 吸附/协议/超时测试、实时无效动作守卫/click2 首击测试、Seed-Realtime 原生工具映射/回执测试、帧代际过期判定测试、帧门控测试）
 - 桌面练习画布 E2E：`npm run test:desktop`（需要可用的 Electron 环境）
 - 实时模式设置页检查由本地开发脚本覆盖（未随仓库发布）
 

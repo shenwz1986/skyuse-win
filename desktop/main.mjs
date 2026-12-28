@@ -1009,6 +1009,9 @@ async function realtimePlan(task, signal) {
       model: config.realtimeModel,
       captureFrame: (captureSignal) => realtimeCapture(captureSignal),
       frameEvidence: (url) => visualEvidence(electron.nativeImage, url),
+      frameCompare: compareEvidence,
+      frameGate: config.realtimeFrameGate !== false,
+      frameHeartbeatMs: config.realtimeHeartbeatMs,
       tools: config.realtimeTools === false ? [] : REALTIME_TOOLS,
       onLog: (kind, detail) => {
         realtimeLog(kind, detail)
@@ -1910,7 +1913,43 @@ function makeStudio() {
   })
 }
 
+// Optional realtime ROI: SKYDIVE_REALTIME_ROI="x,y,w,h" with 0-1 fractions of
+// the primary display. The region flows through the existing session.region /
+// Control.area / snapshot path, so the model's 0-1000 coordinates, UIA target
+// rectangles, click mapping and the frame stream all share the same crop.
+function realtimeRoiRegion() {
+  const raw = config.realtimeRoi?.trim()
+  if (!raw) return null
+  const parts = raw.split(',').map((v) => Number(v.trim()))
+  if (parts.length !== 4 || parts.some((v) => !Number.isFinite(v)))
+    throw Error('SKYDIVE_REALTIME_ROI 需为 x,y,w,h 四个 0–1 比例（例如 0.25,0.25,0.5,0.5）')
+  const [x, y, w, h] = parts
+  if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 1.0001 || y + h > 1.0001)
+    throw Error('SKYDIVE_REALTIME_ROI 的 x,y,w,h 需在 0–1 内且不超出屏幕')
+  const d = screen.getPrimaryDisplay()
+  const region = {
+    x: Math.round(x * d.bounds.width),
+    y: Math.round(y * d.bounds.height),
+    width: Math.floor(w * d.bounds.width),
+    height: Math.floor(h * d.bounds.height),
+    displayId: d.id,
+    scale: d.scaleFactor,
+    screenWidth: d.bounds.width,
+    screenHeight: d.bounds.height,
+  }
+  try {
+    viewport(d.bounds, region)
+  } catch {
+    throw Error('SKYDIVE_REALTIME_ROI 区域过小或无效（至少 120×80）')
+  }
+  return region
+}
+
 async function configure(options, notify = true) {
+  if (options?.realtime === true && !options.region && config.realtimeRoi) {
+    const roi = realtimeRoiRegion()
+    if (roi) options = { ...options, region: roi }
+  }
   const settings = configureExecution(options, config, deciders, app.isPackaged)
   const { region } = settings
   if (region) {
