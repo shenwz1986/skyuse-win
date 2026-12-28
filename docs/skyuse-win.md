@@ -59,6 +59,29 @@ Realtime mode has no per-action approval. Two generic guards (pure action + visu
 - **Limits**: the guard applies to realtime mode only (custom full-auto keeps its existing relaxed `autoApprove` behaviour). `wait` itself never stops (waiting for an opponent is legitimate). A `click2` whose first click genuinely has no visible effect (e.g. clicking an already-selected piece) may be cancelled — use single `click` steps instead. A first click that only activates the window/focus may count as a change, so the guard targets truly empty/invalid first clicks rather than every failed strategy.
 - **Measured** (installed app, real realtime key, external WPF test window): a valid `click2` performed both clicks; a blank first click cancelled the second click and ended with the error above; repeated blank clicks triggered `guard.feedback` (automatic reconnect with corrective feedback), after which the model changed target and completed. `guard.eval` / `guard.feedback` / `guard.stop` / `click2.nochange` are written to `realtime.log`; `SKYDIVE_UIA_DEBUG=1` logs the per-turn evidence decision.
 
+## Native Seed-Realtime function calling, receipts and UIA fast path
+
+Realtime mode now prefers **Seed-Realtime native Function Calling** (`tools` in `session.create`, top-level `{type:"function", name, description, parameters}`) instead of only "spoken prompt → parse JSON text":
+
+- **Tools**: `ui_click` (prefer `target` = visible UIA control name; or `x`/`y` 0–1000; optional `button:"right"`, `count:2`), `ui_click2`, `ui_type`, `ui_key`, `ui_scroll`, `ui_drag`, `ui_wait`, `ui_done`.
+- **UIA fast path**: when `ui_click` has a `target` (optionally `role`), the host matches it against a live UIA snapshot (exact name first, then substring), clicks the control centre and caches the snapshot for `uiaSnap`/re-check. If the target is missing but `x`/`y` exist, it falls back to the coordinates; with neither it returns an error receipt so the model can correct itself instead of guessing pixels for named controls.
+- **Receipts**: after an action the host sends `conversation.item.create` with `role:"tool"`, the same `call_id`, and one `input_text` item containing compact JSON:
+  ```json
+  {"ok":true,"tool":"ui_click","call_id":"…","action":"click","x":565,"y":650,
+   "uia":{"id":"c1","name":"UIA Test Button","role":"Button","x":643,"y":697,"width":156,"height":93},
+   "changed":false,"visual":{"pixels_changed":false,"target":false,"body":false,"relevant":false},
+   "screen_epoch":"frame_7","elapsed_ms":1029}
+  ```
+  `ok:true` only means the action was dispatched; `changed` uses the same `relevant` evidence as the guard (so JPEG noise / cursor-only movement do not count); `uia` is the bound control; `screen_epoch` is the latest uploaded frame id; failures return `ok:false` with `error`.
+- **Automatic continuation**: after the tool result, Seed-Realtime starts the next response on its own. `RealtimeScreenPlanner.plan()` awaits that continuation (falling back to a spoken prompt if no `response.created` arrives within 3.5 s), so `ui_click → receipt → ui_click → receipt → ui_done` runs as one continuous flow. Parallel tool calls are acknowledged before the continuation.
+- **Wait tools**: `ui_wait` and `ui_click2`'s trailing wait are acknowledged by the Session `host.afterWait` hook after the delay, preserving the `call_id`.
+- **Invalid calls**: unknown tools, missing coordinates, bad keys or malformed JSON do not crash the task; they execute a 50 ms wait and return an `ok:false` receipt so the model can retry. `ui_done` maps directly to the terminal action.
+- **Fallback**: the legacy text JSON path is still accepted; `SKYDIVE_REALTIME_TOOLS=0` disables native tools and restores the old text-only prompt for fallback/comparison. `realtime.log` now records `response.function_call`, `turn.tools`, `uia.target`, `tool.receipt`, `tool.result`, `continuation.received/none`.
+- **Measured benchmark** (installed app, real realtime key, external WPF test window; task: click UIA Test Button then Second Action; 5 trials each for tools/text, same model and goal):
+  - `tools`: 2 of 5 attempts were interrupted by desktop takeover/pause (one before the model started, one after the first click); the **3 valid runs all clicked both buttons (3/3)**. First click ≈4.14–4.73 s (median 4.17 s), gap 1.16–1.51 s, total 7.62–8.65 s (median 8.12 s). A `ui_click` receipt takes ≈0.84–1.42 s including UIA lookup/snap, click, 220 ms settle and evidence capture.
+  - `text`: 5/5 quickly emitted `done`, but the WPF log contained **only the first button** in every run (0/5 two-step completion); first click ≈4.31–5.08 s, total 7.37–8.49 s. Explicit role=tool receipts kept the multi-step history, whereas the text path sends `response.cancel` after parsing each action.
+  - Small sample, one machine, and the WPF buttons have no strong visual change (`changed:false` while `ok:true`); this validates the protocol and trend, not a rigorous latency benchmark.
+
 ## Measured performance (Windows 10, 1920×1080, 125% scaling)
 
 | Metric | Result |
@@ -76,7 +99,7 @@ Realtime mode has no per-action approval. Two generic guards (pure action + visu
 npm test
 ```
 
-783 tests: 780 pass, 3 skip, 0 fail on the development machine. The suite includes upstream v0.6.1 tests, realtime action parsing (`click2`), realtime/auto configuration tests, pointer-shortcut tests, and new UIA snapping/protocol/timeout tests and realtime no-progress/click2 guard tests.
+791 tests: 788 pass, 3 skip, 0 fail on the development machine. The suite includes upstream v0.6.1 tests, realtime action parsing (`click2`), realtime/auto configuration tests, pointer-shortcut tests, and new UIA snapping/protocol/timeout tests and realtime no-progress/click2 guard tests and native tool mapping/receipt tests.
 
 ## Limitations and safety
 

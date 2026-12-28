@@ -84,6 +84,7 @@ const sources = {
     'planning-turn.mjs',
     'session.mjs',
     'stall-guard.mjs',
+    'realtime-tools.mjs',
     'viewport.mjs',
   ],
   ui: [

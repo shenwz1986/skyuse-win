@@ -99,6 +99,29 @@ Windows 以前只有 macOS AX 有“控件 ID”能力；本版本补上 **Windo
 - **限制/提示**：守卫仅针对实时模式（自定义全自动模式仍走原有 `autoApprove` 宽松逻辑）；`wait` 本身不触发停止（避免等待对手时误杀）；若某个 `click2` 的第一步在目标应用中天然没有可见变化（例如点已选中的棋子），可能被取消，请改用单次 `click` 或分步指令；若首击只是激活窗口/焦点但无实际目标变化，也可能被判定为“有变化”，这条守卫主要拦截真正的空点/无效首击。
 - **实测**（安装版 + 真实实时 Key + 外部 WPF 测试窗）：有效 `click2` 两次点击均执行；首击空白处时第二次点击未执行且任务按上述错误结束；连续重复点击空白处触发 `guard.feedback`（自动重连并带纠正反馈），模型随后换点并完成。`guard.eval` / `guard.feedback` / `guard.stop` / `click2.nochange` 会写入 `realtime.log`，`SKYDIVE_UIA_DEBUG=1` 时记录每轮证据判定。
 
+### 1.9 Seed-Realtime 原生 Function Calling、工具回执与 UIA 快路径
+
+实时模式现在优先走 **Seed-Realtime 原生 Function Calling**（`session.create` 的 `tools`，标准顶层 `{type:"function", name, description, parameters}` 结构），不再只靠“语音提示 → 解析 JSON 文本”：
+
+- **工具**：`ui_click`（优先 `target` 填可见 UIA 控件名；或用 `x/y` 0–1000 坐标；支持 `button:"right"`、`count:2`）、`ui_click2`、`ui_type`、`ui_key`、`ui_scroll`、`ui_drag`、`ui_wait`、`ui_done`。
+- **UIA 快路径**：`ui_click` 给了 `target`（可加 `role`）时，宿主用 UIA 快照按“精确名 → 子串”匹配可见控件，直接取控件中心点击，并把该快照写入 `uiaSnapCache` 供点击前吸附/复核；`target` 找不到且有 `x/y` 时退回坐标；两者都没有则回一条错误回执，模型可自行改正。UIA 控件目标不需要模型猜像素。
+- **回执**：工具执行后，宿主回传 `conversation.item.create`（`role:"tool"`、相同 `call_id`、`content:[{type:"input_text", text}]`），`text` 是紧凑 JSON：
+  ```json
+  {"ok":true,"tool":"ui_click","call_id":"…","action":"click","x":565,"y":650,
+   "uia":{"id":"c1","name":"UIA Test Button","role":"Button","x":643,"y":697,"width":156,"height":93},
+   "changed":false,"visual":{"pixels_changed":false,"target":false,"body":false,"relevant":false},
+   "screen_epoch":"frame_7","elapsed_ms":1029}
+  ```
+  `ok=true` 只表示动作已发送/执行；`changed` 与守卫一致，只取 `visualEvidence`/`compareEvidence` 的 `relevant`（忽略 JPEG 噪声/纯光标移动）；`uia` 是命中的控件；`screen_epoch` 是回执时最近上传的帧号；失败时 `ok:false` 带 `error`，`action:null`。
+- **自动续轮**：发送 tool result 后，Seed-Realtime 会自动开始下一轮响应；`RealtimeScreenPlanner.plan()` 会先等待该 continuation（3.5 秒内未出现 `response.created` 才退回发送语音提示），所以同一任务可以连续 `ui_click → 回执 → ui_click → 回执 → ui_done`，无需每步重新下发任务。并行多个工具调用会等全部回执后一起续轮。
+- **等待类工具**：`ui_wait` 与 `ui_click2` 末尾的 wait 由 Session 的 `host.afterWait` 钩子在延时结束后补发回执，不会丢 `call_id`。
+- **非法工具参数**：未知工具、缺坐标、非法按键、错误 JSON 等不会让任务崩溃，而是执行 50ms 的 `wait` 并返回 `ok:false` 回执，让模型有机会改参数/换目标；`ui_done` 直接作为结束动作。
+- **兼容**：模型仍可直接输出原 JSON 动作（`SKYDIVE_REALTIME_TOOLS=0` 会关闭原生工具、恢复旧的纯文本 JSON 提示，作为回退/对比基线）。`realtime.log` 新增 `response.function_call`、`turn.tools`、`uia.target`、`tool.receipt`、`tool.result`、`continuation.received/none` 等记录。
+- **实测 benchmark**（安装版 + 真实实时 Key + 外部 WPF 测试窗；任务“依次点击 UIA Test Button 和 Second Action”；tools 与 text 各 5 次，同一模型/同一目标）：
+  - `tools`：5 次中 2 次被桌面接管/暂停中断（一次未开始、一次点第一个后被中断）；**3 次有效回合全部点中两个按钮**（3/3）；首击约 4.14–4.73s（中位 4.17s），两击间隔 1.16–1.51s，总耗时 7.62–8.65s（中位 8.12s）。单次 `ui_click` 的 `tool.receipt` 约 0.84–1.42s（含 UIA 解析/吸附、点击、220ms settle 与证据截图）。
+  - `text`：5/5 都很快输出 `done`，但 WPF 日志**只记录到第一个按钮**，两步完成 0/5；首击约 4.31–5.08s，总耗时 7.37–8.49s。原生工具回执作为明确的 role=tool 历史，让模型持续记得“第一个已点、还要点第二个”；文本路径的动作在解析后发送 `response.cancel`，多步保持明显更弱。
+  - 样本很小、WPF 按钮点击无显著画面变化（因此回执 `changed:false` 但 `ok:true`），只用于验证协议与趋势，不是严格性能测试。
+
 ## 2. 配置
 
 复制 `.env.example` 为 `.env`，按需填写。**不要提交 `.env`，不要把真实 Key 写进代码、README 或截图。**
@@ -134,7 +157,7 @@ npm start
 npm test
 ```
 
-- 全量单元测试：**783 项，780 通过、3 跳过、0 失败**（本机实测；含上游 v0.6.1 测试、实时动作解析测试、指针快捷测试，以及新增的 UIA 吸附/协议/超时测试、实时无效动作守卫/click2 首击测试）
+- 全量单元测试：**791 项，788 通过、3 跳过、0 失败**（本机实测；含上游 v0.6.1 测试、实时动作解析测试、指针快捷测试，以及新增的 UIA 吸附/协议/超时测试、实时无效动作守卫/click2 首击测试、Seed-Realtime 原生工具映射/回执测试）
 - 桌面练习画布 E2E：`npm run test:desktop`（需要可用的 Electron 环境）
 - 实时模式设置页检查由本地开发脚本覆盖（未随仓库发布）
 

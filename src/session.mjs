@@ -1255,8 +1255,12 @@ export class Session {
         const ctx = task.axContext
         verifyAx = { checkProtected: (pt) => ctx.hitsProtected(pt) }
       }
-      if (a.name === 'wait') await delay(a.ms, signal)
-      else {
+      if (a.name === 'wait') {
+        await delay(a.ms, signal)
+        // Realtime tool calls such as ui_wait / ui_click2 end on a wait action.
+        // Let the host acknowledge them after the delay has actually elapsed.
+        if (this.host.afterWait) await this.host.afterWait(a, task, cfg, signal)
+      } else {
         try {
           await this.host.perform(
             a,

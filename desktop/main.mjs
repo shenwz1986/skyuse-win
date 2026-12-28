@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { appendFileSync, writeFileSync } from 'node:fs'
-import { action, delay, isAxClick, isClickHereGoal, lowRiskClick, observedLabel, ocrTarget, pointerAction, realtimeClick2First, toPoint } from '../src/actions.mjs'
+import { action, delay, isAxClick, isClickHereGoal, lowRiskClick, observedLabel, ocrTarget, pointerAction, realtimeClick2First, realtimeTool, toPoint } from '../src/actions.mjs'
+import { REALTIME_TOOLS, actionsForRealtimeTool, buildRealtimeToolReceipt, parseRealtimeToolCall } from '../src/realtime-tools.mjs'
 import { checkReplan, checkRisk, confirmListSelection, stepEvidence, decideSpeech, decisionReviewer, expectedEffect, riskReview, routeSpeech } from './dual-brain.mjs'
 import { buildDeciders, configureExecution, developmentDecisions } from './decision-provider.mjs'
 import { DuplexPreview } from './duplex-preview.mjs'
@@ -581,6 +582,7 @@ async function realtimeCapture(signal) {
 
 function realtimeInstructions(task) {
   const goal = typeof task.goal === 'string' ? task.goal : JSON.stringify(task.goal)
+  const toolMode = config.realtimeTools !== false
   const extra = task.config.instructions ? `\n用户补充指令：${task.config.instructions}` : ''
   const feedback = task.validationFeedback
     ? `\n上一轮纠正反馈（必须遵守）：${task.validationFeedback.reason}${
@@ -590,12 +592,19 @@ function realtimeInstructions(task) {
   const chess = /象棋|国际象棋|五子棋|围棋|军棋|chess|xiangqi/i.test(goal)
   const red = /红方|红棋|\bred\b/i.test(goal)
   const chessHint = chess
-    ? `\n这是棋类/回合制游戏：${red ? '你执红方（棋盘下方红色棋子），只移动红方棋子。' : ''}走棋时用 click2 一次给出完整棋步（起点棋子→落点），系统会依次点两次并等待；如果轮到对手或画面没有变化，输出 {"action":"wait","ms":900} 等对手走完；不要连续走两步。\n`
+    ? `\n这是棋类/回合制游戏：${red ? '你执红方（棋盘下方红色棋子），只移动红方棋子。' : ''}走棋时用${toolMode ? ' ui_click2 工具（或 JSON click2）' : ' click2'}一次给出完整棋步（起点棋子→落点），系统会依次点两次并等待；如果轮到对手或画面没有变化，${toolMode ? '调用 ui_wait 或输出 {"action":"wait","ms":900}' : '输出 {"action":"wait","ms":900}'} 等对手走完；不要连续走两步。\n`
     : ''
+  const toolsHint = toolMode
+    ? '\n优先使用本地工具（每次只调用一个）：ui_click（优先用 target 指定 UIA 控件名，或 x/y 坐标）、ui_click2、ui_type、ui_key、ui_scroll、ui_drag、ui_wait、ui_done。工具执行后你会收到一条 role=tool 回执（ok / changed / visual / uia / screen_epoch / elapsed_ms）；ok=true 只表示动作已执行，changed=true 才表示检测到相关画面变化。若 ok=false 或 changed=false，请换目标/坐标/动作，或调用 ui_wait，不要原地重复同一动作。\n'
+    : ''
+  const lead = toolMode
+    ? '每次用户说“继续”“下一步”“该你走了”（或说 Continue）时，先看最新画面，然后调用一个本地工具（优先）或只输出一行 JSON 动作，不要输出解释或别的文字。\n'
+    : '每次用户说“继续”“下一步”“该你走了”（或说 Continue）时，先看最新画面，然后只输出一行 JSON 动作，不要输出解释或别的文字。\n'
   return (
     `你正在通过实时屏幕画面控制电脑。任务目标：${goal}。\n` +
-    '每次用户说“继续”“下一步”“该你走了”（或说 Continue）时，先看最新画面，然后只输出一行 JSON 动作，不要输出解释或别的文字。\n' +
-    '可用动作（JSON）：\n' +
+    lead +
+    toolsHint +
+    '兼容用的动作（JSON，工具不可用时可使用）：\n' +
     '{"action":"click","x":500,"y":400}\n' +
     '{"action":"double_click","x":500,"y":400}\n' +
     '{"action":"right_click","x":500,"y":400}\n' +
@@ -753,6 +762,152 @@ async function verifyPointerBinding(a, pointer, signal) {
   return c
 }
 
+function uiaRoleMatches(actual, wanted) {
+  const norm = (s) => String(s ?? '').trim().toLowerCase().replace(/^controltype\./, '')
+  const a = norm(actual)
+  const w = norm(wanted)
+  return !w || a === w || a.endsWith('.' + w) || a.includes(w)
+}
+
+// Resolve a model-supplied UIA control name/role to its normalised centre.
+// This is the "UIA fast path": the realtime model names the control, and the
+// host binds it to a live control instead of relying on raw pixel guessing.
+async function resolveUiaToolTarget(target, role, signal) {
+  if (!target || !control || process.platform !== 'win32' || !supportsAxTree()) return null
+  const collector = getUiaCollector()
+  if (!collector) return null
+  try {
+    const area = { ...control.area }
+    const want = String(target).trim().toLowerCase()
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const token = uiaTargetToken()
+      if (!token) {
+        if (attempt === 0) await delay(150, signal)
+        continue
+      }
+      const res = await collector.snapshot(
+        { target: token, area, panels: [win.getBounds()], display: control.display, excludePid: process.pid },
+        signal,
+      )
+      if (!res.ok || !res.observation) {
+        if (process.env.SKYDIVE_UIA_DEBUG === '1')
+          realtimeLog('uia.target', JSON.stringify({ target, token, ok: Boolean(res?.ok), reason: res?.reason ?? null, attempt }))
+        if (attempt === 0) await delay(150, signal)
+        continue
+      }
+      const key = [token, area.x, area.y, area.width, area.height].join('|')
+      uiaSnapCache = { key, at: Date.now(), observation: res.observation }
+      const candidates = res.observation.candidates ?? []
+      if (process.env.SKYDIVE_UIA_DEBUG === '1')
+        realtimeLog('uia.target', JSON.stringify({ target, role: role ?? null, count: candidates.length, names: candidates.slice(0, 12).map((c) => [c.name, c.role]), attempt }))
+      let match = candidates.find((c) => String(c.name ?? '').trim().toLowerCase() === want && uiaRoleMatches(c.role, role))
+      if (!match)
+        match = candidates.find(
+          (c) => String(c.name ?? '').trim().toLowerCase().includes(want) && uiaRoleMatches(c.role, role),
+        )
+      if (match) {
+        const c = match
+        return {
+          id: c.id ?? null,
+          name: c.name ?? String(target),
+          role: c.role ?? null,
+          x: Math.round(Math.max(0, Math.min(1000, c.x + c.width / 2))),
+          y: Math.round(Math.max(0, Math.min(1000, c.y + c.height / 2))),
+          width: c.width,
+          height: c.height,
+          rect: { x: c.x, y: c.y, width: c.width, height: c.height },
+        }
+      }
+      if (attempt === 0) await delay(150, signal)
+    }
+    if (process.env.SKYDIVE_UIA_DEBUG === '1')
+      realtimeLog('uia.target', JSON.stringify({ target, role: role ?? null, matched: false }))
+    return null
+  } catch {
+    return null
+  }
+}
+
+async function mapRealtimeToolCalls(calls, signal) {
+  const actions = []
+  for (const raw of Array.isArray(calls) ? calls : []) {
+    const call = parseRealtimeToolCall(raw)
+    let target = null
+    if (call.name === 'ui_click' && !call.error && call.args?.target) {
+      target = await resolveUiaToolTarget(call.args.target, call.args.role, signal).catch(() => null)
+    }
+    const mapped = actionsForRealtimeTool(call, { target })
+    for (let i = 0; i < mapped.actions.length; i++) {
+      const a = mapped.actions[i]
+      if (i === mapped.actions.length - 1 && call.name !== 'ui_done') {
+        Object.defineProperty(a, realtimeTool, {
+          value: {
+            callId: call.callId,
+            name: call.name,
+            args: call.args,
+            ok: !mapped.error,
+            error: mapped.error ?? null,
+            target,
+            kind: mapped.kind,
+            compareAction: mapped.compareAction ?? null,
+          },
+          enumerable: false,
+        })
+      }
+      actions.push(a)
+    }
+  }
+  return actions
+}
+
+// Build and send the role=tool receipt for a completed tool action/wait.
+// `beforeEvidence` is the realtime frame evidence from before the action;
+// `changed` intentionally uses compareEvidence's `relevant` flag so JPEG noise
+// and cursor-only movement do not get reported as a successful effect.
+async function finishRealtimeToolCall(a, task, { started, beforeEvidence = null, signal } = {}) {
+  const tool = a?.[realtimeTool]
+  if (!tool) return
+  const agent = realtimeAgents.get(task?.activity)
+  if (!agent || typeof agent.sendToolResult !== 'function') return
+  try {
+    const ok = tool.ok !== false
+    let visual = null
+    let changed = false
+    if (ok) {
+      let afterEvidence = null
+      try {
+        afterEvidence = visualEvidence(electron.nativeImage, await image(signal, true))
+      } catch {
+        afterEvidence = null
+      }
+      if (beforeEvidence && afterEvidence) {
+        try {
+          const info = compareEvidence(beforeEvidence, afterEvidence, tool.compareAction ?? a, {
+            allowListUpdate: true,
+          })
+          visual = { pixels_changed: info.changed, target: info.target, body: info.body, relevant: info.relevant }
+          changed = Boolean(info.relevant)
+        } catch {}
+      }
+    }
+    const performed = ok ? (tool.kind === 'click2' ? { name: 'ui_click2' } : a) : null
+    const receipt = buildRealtimeToolReceipt({
+      tool,
+      action: performed,
+      error: ok ? null : tool.error || '工具参数无效',
+      target: tool.target ?? null,
+      visual,
+      changed,
+      screenEpoch: agent.lastFrameId ?? agent.frameNo ?? null,
+      elapsedMs: performance.now() - (started ?? performance.now()),
+    })
+    realtimeLog('tool.receipt', JSON.stringify(receipt))
+    agent.sendToolResult(tool.callId, JSON.stringify(receipt))
+  } catch (error) {
+    realtimeLog('tool.receipt.error', error?.message ?? String(error))
+  }
+}
+
 async function realtimePlan(task, signal) {
   const key = config.realtimeKey
   if (!key) throw Error('未配置豆包语音 API Key（SKYDIVE_REALTIME_API_KEY）')
@@ -763,6 +918,7 @@ async function realtimePlan(task, signal) {
       model: config.realtimeModel,
       captureFrame: (captureSignal) => realtimeCapture(captureSignal),
       frameEvidence: (url) => visualEvidence(electron.nativeImage, url),
+      tools: config.realtimeTools === false ? [] : REALTIME_TOOLS,
       onLog: (kind, detail) => {
         realtimeLog(kind, detail)
         if (kind === 'turn.error') session.update('thinking', '实时模型未返回动作，重试…')
@@ -789,7 +945,14 @@ async function realtimePlan(task, signal) {
   const guard = realtimeGuards.get(task.activity) ?? createRealtimeGuard()
   realtimeGuards.set(task.activity, guard)
   try {
-    const actions = await agent.plan({ instructions: realtimeInstructions(task), signal })
+    const turn = await agent.plan({ instructions: realtimeInstructions(task), signal })
+    const actions =
+      turn?.kind === 'toolCalls'
+        ? await mapRealtimeToolCalls(turn.calls, signal)
+        : Array.isArray(turn)
+          ? turn
+          : turn?.actions ?? []
+    if (turn?.kind === 'toolCalls') realtimeLog('turn.tools', turn.calls.map((c) => c.name).join(','))
     const hash = agent.lastFrameHash ?? null
     const evidence = agent.lastFrameEvidence ?? null
     let evidenceChanged
@@ -849,6 +1012,14 @@ function finishRealtimeTask(task) {
 const host = {
   timing,
   finishTask: finishRealtimeTask,
+  async afterWait(a, task, cfg, signal) {
+    if (!a?.[realtimeTool]) return
+    await finishRealtimeToolCall(a, task, {
+      started: performance.now(),
+      beforeEvidence: realtimeGuards.get(task?.activity)?.lastEvidence ?? null,
+      signal,
+    })
+  },
   focusToken,
   focusName: (focus) => control?.driver.focusName?.(focus),
   async openAddress({ url, edge }, signal) {
@@ -1182,6 +1353,10 @@ const host = {
     const started = performance.now()
     if (cfg.desktop) {
       if (!control) throw Error('桌面控制已退出')
+      const toolCall = a[realtimeTool]
+      const toolBefore = toolCall
+        ? (realtimeGuards.get(session.task?.activity)?.lastEvidence ?? null)
+        : null
       const pointer = a[uiaPointer]
       if (pointer) await verifyPointerBinding(a, pointer, signal)
       else if (cfg.uiaSnap && !cfg.axTree) {
@@ -1242,6 +1417,10 @@ const host = {
           realtimeLog('click2.nochange', JSON.stringify(firstClick2))
           throw Error('click2 的第一步点击后画面没有变化，已取消第二步点击；请重新下达任务')
         }
+      }
+      if (toolCall) {
+        await delay(80, signal)
+        await finishRealtimeToolCall(a, session.task, { started, beforeEvidence: toolBefore, signal })
       }
       if (stream.active) stream.invalidate()
       timing(a.name, started)

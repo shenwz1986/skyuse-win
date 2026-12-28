@@ -90,6 +90,7 @@ export function loadConfig(file, env = process.env) {
     voicePath: opts.SKYDIVE_ASR_DIR,
     realtimeKey: (opts.SKYDIVE_REALTIME_API_KEY || opts.SPEECH_API_KEY || '').trim(),
     realtimeModel: opts.SKYDIVE_REALTIME_MODEL?.trim() || '1.3.0.0',
+    realtimeTools: opts.SKYDIVE_REALTIME_TOOLS !== '0',
   }
 }
 

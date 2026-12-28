@@ -44,6 +44,9 @@ export const axTarget = Symbol('AX target')
 // Marks the first click of a realtime click2 batch so the host can verify that
 // the selection click changed the screen before sending the second click.
 export const realtimeClick2First = Symbol('realtime click2 first')
+// Carries native Seed-Realtime tool-call metadata through action() copies so
+// host.perform can report the executed receipt with the matching call_id.
+export const realtimeTool = Symbol('realtime tool call')
 // Only the local decision provider binding can grant this to a proposal.
 export const lowRiskClick = Symbol('Low-risk click')
 
@@ -393,6 +396,11 @@ export function action(input) {
   if (input[realtimeClick2First])
     Object.defineProperty(a, realtimeClick2First, {
       value: input[realtimeClick2First],
+      enumerable: false,
+    })
+  if (input[realtimeTool])
+    Object.defineProperty(a, realtimeTool, {
+      value: input[realtimeTool],
       enumerable: false,
     })
   return a

@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import WebSocket from 'ws'
 import { action, realtimeClick2First } from '../src/actions.mjs'
+import { REALTIME_TOOLS } from '../src/realtime-tools.mjs'
 
 export const REALTIME_URL = 'wss://openspeech.bytedance.com/api/v3/realtime'
 export const REALTIME_MODEL = '1.3.0.0'
@@ -113,6 +114,7 @@ export class RealtimeScreenPlanner {
     voice = 'zh_female_vv_jupiter_bigtts',
     captureFrame,
     frameEvidence = null,
+    tools = REALTIME_TOOLS,
     promptPcm = DEFAULT_PROMPT,
     onText = () => {},
     onError = () => {},
@@ -126,6 +128,7 @@ export class RealtimeScreenPlanner {
     this.voice = voice
     this.captureFrame = captureFrame
     this.frameEvidence = frameEvidence
+    this.tools = Array.isArray(tools) ? tools : []
     this.promptPcm = promptPcm
     this.onText = onText
     this.onError = onError
@@ -142,9 +145,13 @@ export class RealtimeScreenPlanner {
     this.captureAbort = null
     this.lastFrameHash = null
     this.lastFrameEvidence = null
+    this.lastFrameId = null
     this.readyTimer = null
     this.failConnection = null
     this.sendingPrompt = false
+    this.outstandingTools = new Set()
+    this.continuation = null
+    this.toolEventSeq = 0
   }
 
   async connect(instructions) {
@@ -191,6 +198,7 @@ export class RealtimeScreenPlanner {
                 loudness: 0,
               },
             },
+            ...(this.tools.length ? { tools: this.tools } : {}),
           },
           // Video configuration is an event-level field (sibling of session).
           // frame_rate must be a JSON number: the server rejects strings.
@@ -253,6 +261,41 @@ export class RealtimeScreenPlanner {
       this.#rejectPending(Error('实时会话已被服务端关闭'))
       return
     }
+    if (type === 'response.function_call_arguments.done') {
+      const raw = Array.isArray(event.items) ? event.items : []
+      const calls = raw
+        .map((item) => ({
+          callId: String(item?.call_id ?? ''),
+          name: String(item?.name ?? ''),
+          arguments:
+            typeof item?.arguments === 'string' ? item.arguments : JSON.stringify(item?.arguments ?? {}),
+        }))
+        .filter((item) => item.callId && item.name)
+      if (!calls.length) {
+        this.onLog?.('function.empty')
+        return
+      }
+      const pending = this.pending
+      if (!pending) {
+        this.onLog?.(
+          'function.orphan',
+          JSON.stringify(calls.map((c) => ({ call_id: c.callId, name: c.name }))),
+        )
+        return
+      }
+      const responseId = event.response_id ?? event.question_id ?? null
+      if (pending.questionId != null && responseId != null && responseId !== pending.questionId) return
+      this.pending = null
+      pending.finish()
+      this.onLog?.(
+        'response.function_call',
+        JSON.stringify(
+          calls.map((c) => ({ call_id: c.callId, name: c.name, arguments: c.arguments.slice(0, 240) })),
+        ),
+      )
+      pending.resolve({ kind: 'toolCalls', calls })
+      return
+    }
     if (type === 'response.output_text.delta') {
       if (!this.pending?.created) return
       if (this.pending.questionId != null && event.question_id != null && event.question_id !== this.pending.questionId)
@@ -264,6 +307,7 @@ export class RealtimeScreenPlanner {
     if (type === 'response.created' && this.pending) {
       this.pending.created = true
       this.pending.questionId = event.question_id ?? event.response?.id ?? null
+      this.pending.started?.()
       this.onLog?.('response.created', this.pending.questionId ?? '')
       return
     }
@@ -293,7 +337,7 @@ export class RealtimeScreenPlanner {
         // The JSON action is complete; do not wait for the spoken audio tail.
         if (type === 'response.output_text.done') this.#send({ type: 'response.cancel' })
         this.onLog?.('response.text', text.slice(0, 160))
-        pending.resolve(actions)
+        pending.resolve({ kind: 'actions', actions })
         return
       }
       if (type === 'response.output_text.done') return
@@ -301,7 +345,7 @@ export class RealtimeScreenPlanner {
       pending.finish()
       this.onLog?.('response.done', pending.text.slice(0, 160))
       try {
-        pending.resolve(parseRealtimeActions(pending.text))
+        pending.resolve({ kind: 'actions', actions: parseRealtimeActions(pending.text) })
       } catch (error) {
         pending.reject(error)
       }
@@ -325,6 +369,8 @@ export class RealtimeScreenPlanner {
       const image =
         typeof frame === 'string' && frame.startsWith('data:') ? frame.slice(frame.indexOf(',') + 1) : frame
       if (!this.closed && typeof image === 'string' && image.length) {
+        const frameId = 'frame_' + (this.frameNo + 1)
+        this.lastFrameId = frameId
         this.lastFrameHash = createHash('sha256').update(image).digest('hex')
         if (typeof this.frameEvidence === 'function') {
           try {
@@ -333,7 +379,8 @@ export class RealtimeScreenPlanner {
             this.lastFrameEvidence = null
           }
         }
-        this.#send({ type: 'input_image_buffer.append', image, frame_id: 'frame_' + (++this.frameNo) })
+        this.frameNo++
+        this.#send({ type: 'input_image_buffer.append', image, frame_id: frameId })
         if (this.frameNo <= 3 || this.frameNo % 20 === 0)
           this.onLog?.('frame', `#${this.frameNo} ${Math.round((image.length * 3) / 4 / 1024)}KB buffered=${this.ws?.bufferedAmount ?? 0}`)
       }
@@ -370,23 +417,38 @@ export class RealtimeScreenPlanner {
     this.onLog?.('prompt.sent', `${pcm.length} bytes in ${Date.now() - started}ms`)
   }
 
-  async #turn(signal) {
-    this.sendingPrompt = true
+  async #turn(signal, { prompt = true, startTimeoutMs = null, timeoutMs = 30000 } = {}) {
+    this.sendingPrompt = prompt
+    let startTimer = null
     const result = new Promise((resolve, reject) => {
+      let timer = null
       const onAbort = () => this.#rejectPending(signal.reason)
-      const timer = setTimeout(() => this.#rejectPending(Error('实时模型响应超时（30 秒）')), 30000)
       const finish = () => {
-        clearTimeout(timer)
+        if (timer) clearTimeout(timer)
+        if (startTimer) clearTimeout(startTimer)
         signal?.removeEventListener('abort', onAbort)
       }
+      if (startTimeoutMs != null) {
+        startTimer = setTimeout(
+          () => this.#rejectPending(Error('实时模型未继续响应')),
+          startTimeoutMs,
+        )
+      }
+      timer = setTimeout(() => this.#rejectPending(Error('实时模型响应超时（30 秒）')), timeoutMs)
       signal?.addEventListener('abort', onAbort, { once: true })
       this.pending = {
         created: false,
         questionId: null,
         text: '',
-        resolve: (actions) => {
+        started: () => {
+          if (startTimer) {
+            clearTimeout(startTimer)
+            startTimer = null
+          }
+        },
+        resolve: (turn) => {
           finish()
-          resolve(actions)
+          resolve(turn)
         },
         reject: (error) => {
           finish()
@@ -395,16 +457,66 @@ export class RealtimeScreenPlanner {
         finish,
       }
     })
-    this.onLog?.('turn.sendPrompt')
-    this.#sendPrompt(signal)
-      .then(() => {
-        this.sendingPrompt = false
-      })
-      .catch((error) => {
-        this.sendingPrompt = false
-        this.#rejectPending(error)
-      })
+    if (prompt) {
+      this.onLog?.('turn.sendPrompt')
+      this.#sendPrompt(signal)
+        .then(() => {
+          this.sendingPrompt = false
+        })
+        .catch((error) => {
+          this.sendingPrompt = false
+          this.#rejectPending(error)
+        })
+    } else {
+      this.sendingPrompt = false
+      this.onLog?.('turn.awaitContinuation')
+    }
     return result
+  }
+
+  #registerTurn(turn) {
+    if (turn?.kind === 'toolCalls') {
+      for (const call of turn.calls) {
+        if (call.name !== 'ui_done') this.outstandingTools.add(call.callId)
+      }
+    }
+    return turn
+  }
+
+  // Called by the host after a tool call's local action (or wait) completes.
+  // The tool result is a role=tool conversation item; after the last pending
+  // call is answered, the server normally starts a new response on its own.
+  sendToolResult(callId, outputText) {
+    if (this.closed || !callId) return false
+    const wasOutstanding = this.outstandingTools.delete(callId)
+    const last = wasOutstanding && this.outstandingTools.size === 0
+    if (last && !this.pending && !this.continuation) {
+      this.continuation = this.#turn(null, {
+        prompt: false,
+        startTimeoutMs: 3500,
+        timeoutMs: 30000,
+      })
+      // The next plan() awaits this promise; suppress an unhandled rejection
+      // if the task is stopped or the next plan is never requested.
+      this.continuation.catch(() => {})
+    }
+    this.#send({
+      type: 'conversation.item.create',
+      event_id: 'tool_' + Date.now() + '_' + ++this.toolEventSeq,
+      items: [
+        {
+          type: 'message',
+          role: 'tool',
+          call_id: callId,
+          content: [{ type: 'input_text', text: String(outputText ?? '') }],
+        },
+      ],
+    })
+    this.onLog?.(
+      'tool.result',
+      JSON.stringify({ call_id: callId, chars: String(outputText ?? '').length, last }),
+    )
+    return true
   }
 
   async plan({ instructions, signal } = {}) {
@@ -415,13 +527,30 @@ export class RealtimeScreenPlanner {
     if (!this.ready) await this.connect(text)
     await this.ready
     signal?.throwIfAborted?.()
+    if (this.continuation) {
+      const continuation = this.continuation
+      this.continuation = null
+      const onAbort = () => this.#rejectPending(signal.reason)
+      signal?.addEventListener('abort', onAbort, { once: true })
+      try {
+        const turn = await continuation
+        signal?.throwIfAborted?.()
+        this.onLog?.('continuation.received', turn?.kind ?? '')
+        return this.#registerTurn(turn)
+      } catch (error) {
+        if (signal?.aborted || this.closed) throw error
+        this.onLog?.('continuation.none', error?.message ?? String(error))
+      } finally {
+        signal?.removeEventListener('abort', onAbort)
+      }
+    }
     let lastError
     for (let attempt = 0; attempt < 2; attempt++) {
       if (attempt) await sleep(300, signal)
       await sleep(250, signal)
       try {
         this.onLog?.('turn.start', String(attempt + 1))
-        return await this.#turn(signal)
+        return this.#registerTurn(await this.#turn(signal))
       } catch (error) {
         lastError = error
         this.onLog?.('turn.error', error?.message ?? String(error))
