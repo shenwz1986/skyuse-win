@@ -407,6 +407,10 @@ function notice() {
   $('targetBox').hidden = realtimeProfile
   $('modeBox').hidden = realtimeProfile
   $('realtimeNote').hidden = !realtimeProfile
+  if (realtimeProfile)
+    $('realtimeNote').textContent = en
+      ? 'Realtime mode: desktop control + Doubao Seed-Realtime screen stream (up to 2 FPS; relevant-change frames + 1.5 s heartbeat) + full auto (no approval) + single brain. Pick an area (ROI) to upload and operate only that region, then enter a task.'
+      : '实时模式：桌面控制 + 豆包 Seed-Realtime 屏幕流（最多 2 FPS；变化帧 + 1.5 秒心跳）+ 全自动（跳过确认）+ 单脑。可框选实时区域（ROI），只上传并操作该区域；然后输入任务。'
   $('realtimeExtraBox').hidden = !realtimeProfile
   $('modelHelp').hidden = realtimeProfile || !native
   $('advanced').hidden = realtimeProfile
@@ -417,7 +421,11 @@ function notice() {
   $('ocrBox').hidden = !desktop || mode !== 'local'
   $('regionBox').hidden = !desktop
   $('fullScreen').hidden = !region
-  $('regionLabel').textContent = region ? region.width + ' × ' + region.height : t('整个主屏')
+  $('regionLabel').textContent = region
+    ? region.width + ' × ' + region.height
+    : t(realtimeProfile ? '整个主屏（全屏上传）' : '整个主屏')
+  $('crop').textContent = t(realtimeProfile ? '框选实时区域' : '框选工作区')
+  $('fullScreen').textContent = t(realtimeProfile ? '清除实时区域' : '清除')
   $('preferences').hidden = mode === 'local'
   $('verifyGoalBox').hidden = !native || !model?.textOnly || !caps.goalVerifier || $('guide').checked
   incrementalOptions(model, desktop)
@@ -611,14 +619,20 @@ function notice() {
     parts.length = 0
     parts.push(
       en
-        ? 'Realtime mode: desktop control + Doubao Seed-Realtime screen stream (2 FPS) + full auto (no approval) + single brain. Choose an area, then enter a task.'
-        : '实时模式：桌面控制 + 豆包 Seed-Realtime 屏幕流（2 FPS）+ 全自动（跳过确认）+ 单脑。选择操作区域后输入任务即可。',
+        ? 'Realtime mode: desktop control + Doubao Seed-Realtime screen stream (up to 2 FPS; relevant-change frames + 1.5 s heartbeat) + full auto (no approval) + single brain. Choose an area (ROI), then enter a task.'
+        : '实时模式：桌面控制 + 豆包 Seed-Realtime 屏幕流（最多 2 FPS；变化帧 + 1.5 秒心跳）+ 全自动（跳过确认）+ 单脑。可框选操作区域（ROI）后输入任务。',
     )
     if (region)
       parts.push(
         en
           ? 'Pointer targets stay in the selection. Keyboard input still goes to the focused window.'
           : '仅在选区内定位指针。键盘输入仍由焦点窗口接收。',
+      )
+    if (region)
+      parts.push(
+        en
+          ? 'Only the selected ROI is captured and uploaded; the rest of the screen stays local.'
+          : '只采集并上传所选 ROI，其余屏幕不会发送。',
       )
     parts.push(
       en

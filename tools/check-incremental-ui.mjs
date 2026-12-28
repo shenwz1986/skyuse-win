@@ -936,6 +936,47 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.deepEqual(await page.evaluate(() => window.micOpens.at(-1)), { rate: 16000, deviceId: '' })
   await emit('endMic')
 
+  // Realtime ROI: the profile-specific picker, crop label, apply payload and clear path.
+  await page.goto(url)
+  await openPractice(page)
+  await $('config').click()
+  await $('profile').selectOption('realtime')
+  assert(await $('regionBox').isVisible())
+  assert.equal(await $('crop').innerText(), lang === 'en' ? 'Select realtime ROI' : '框选实时区域')
+  assert.equal(
+    await $('regionLabel').innerText(),
+    lang === 'en' ? 'Entire display (full upload)' : '整个主屏（全屏上传）',
+  )
+  assert.match(await $('realtimeNote').innerText(), lang === 'en' ? /1\.5 s heartbeat/ : /1\.5 秒心跳/)
+  await $('crop').click()
+  assert.equal(await $('regionLabel').innerText(), '640 × 480')
+  assert(await $('fullScreen').isVisible())
+  assert.equal(await $('fullScreen').innerText(), lang === 'en' ? 'Clear ROI' : '清除实时区域')
+  assert.match(
+    await $('notice').innerText(),
+    lang === 'en' ? /Only the selected ROI is captured and uploaded/ : /只采集并上传所选 ROI/,
+  )
+  await $('apply').click()
+  const roiApplied = await page.evaluate(() => window.applied)
+  assert.equal(roiApplied.realtime, true)
+  assert.equal(roiApplied.modelSlot, 'realtime')
+  assert.equal(roiApplied.desktop, true)
+  assert.equal(roiApplied.autoApprove, true)
+  assert.equal(roiApplied.region.width, 640)
+  assert.equal(roiApplied.region.height, 480)
+  await page.waitForTimeout(50)
+  await $('config').click()
+  assert.equal(await $('regionLabel').innerText(), '640 × 480')
+  await $('fullScreen').click()
+  assert.equal(
+    await $('regionLabel').innerText(),
+    lang === 'en' ? 'Entire display (full upload)' : '整个主屏（全屏上传）',
+  )
+  await $('apply').click()
+  const fullApplied = await page.evaluate(() => window.applied)
+  assert.equal(fullApplied.realtime, true)
+  assert.equal(fullApplied.region, null)
+
   assert.deepEqual(errors, [])
   await page.close()
   console.log(lang, 'incremental speech consent, hints and canvas isolation OK')

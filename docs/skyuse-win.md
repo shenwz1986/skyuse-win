@@ -106,11 +106,19 @@ The realtime frame loop no longer blindly uploads every 2 FPS screenshot:
   - only the ROI is captured and scaled for upload;
   - the model's 0–1000 coordinates, `ui_click` UIA target rectangles/centres, `uiSnap`, click mapping and receipt `uia`/coordinates all share the ROI coordinate space;
   - the floating panel is still masked; invalid or <120×80 ROI errors at configure time; unset/empty means full screen;
-  - currently configured via `.env`/environment only (no launch-form picker yet).
+  - the Settings panel now has a realtime ROI picker (see below); `SKYDIVE_REALTIME_ROI` remains an env preset/headless fallback when no UI selection exists.
 - **Measured** (installed app, real Seed-Realtime key, external WPF test window, tools mode):
   - Full screen: **4 uploads** (2 warm-up + 2 heartbeat), 3 skips, ≈86–87 KB/frame; both UIA clicks hit, `ui_done` completed, total 8.60 s; no false stale rejection.
   - ROI=`0.44,0.48,0.46,0.52`: 5 uploads (including one `changed`), 2 skips, ≈**18 KB/frame (≈−79%)**; both UIA clicks still hit the physical buttons (`screen=1084,701` / `wpf second`); receipt coordinates become ROI-normalised (e.g. `ui_click` x=271,y=325; UIA control x=441,y=414,w=340,h=178), and the crop makes the button focus change show up as `changed:true, relevant:true`; total 6.89 s (single sample; model latency varies).
   - New `tests/realtime-frames.test.mjs` (4 tests) covers warm-up, relevant-only trigger, heartbeat and fail-open; full suite **798 tests: 795 pass, 3 skip, 0 fail**.
+
+## Realtime ROI picker in Settings and updated realtime copy
+
+- **Settings panel**: selecting `Realtime mode` shows the `Operation area` row with the button **Select realtime ROI**, default label **Entire display (full upload)**, and **Clear ROI** once a region exists. Clicking it opens the existing primary-display selection overlay (`selectRegion`); the selected size (e.g. `640 × 480`) is shown and the `region` is sent with the realtime `configure` payload. The realtime branch of `configureExecution`, `Control.area`, the frame stream, UIA target rectangles, click mapping and receipt coordinates all reuse that ROI.
+- **Scope/persistence**: reopening Settings restores the ROI size from `cfg.region`; `Clear ROI` sets `region=null` (full screen). The Welcome → Connect desktop flow remains full-screen; realtime ROI is configured in Settings.
+- **Realtime copy**: `realtimeNote` and the bottom `notice` now say up to 2 FPS, relevant-change frames + 1.5 s heartbeat, and that only the selected ROI is uploaded and operated; with an ROI selected, a privacy line states that only the ROI is captured/uploaded and the rest of the screen stays local. Both Chinese and English are translated.
+- **Tests**: `tools/check-incremental-ui.mjs` now covers the realtime ROI picker in both languages: profile=realtime → regionBox visible → labels and realtime copy → crop shows `640 × 480`, Clear ROI and ROI privacy note → applied payload has `realtime:true, modelSlot:"realtime", desktop:true, autoApprove:true, region:{width:640,height:480}` → reopening restores ROI → clear/apply sends `region:null`. Locally, `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=... node tools/check-ui.mjs` passed all four layout checks and both zh/en incremental UI checks with Edge.
+- **Note**: the ROI live numbers above came from the installed app with `region: {x:676,y:415,width:706,height:449}` (equivalent to `SKYDIVE_REALTIME_ROI=0.44,0.48,0.46,0.52`); the UI sends the same `region` object.
 
 ## Measured performance (Windows 10, 1920×1080, 125% scaling)
 

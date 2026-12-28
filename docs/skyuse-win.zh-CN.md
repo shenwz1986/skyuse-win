@@ -146,11 +146,19 @@ Windows 以前只有 macOS AX 有“控件 ID”能力；本版本补上 **Windo
   - 帧流只截取 ROI 并缩放上传（体积显著下降）；
   - 模型的 0–1000 坐标、`ui_click` 的 UIA 目标矩形/中心、`uiSnap`、点击映射、回执里的 `uia`/坐标都自动使用同一 ROI 坐标系；
   - 悬浮面板遮挡仍按原机制打码；ROI 无效或小于 120×80 时在 configure 阶段报错；不设置或设为空则仍为全屏。
-  - 当前通过 `.env`/环境变量配置，尚未加到启动表单的 UI 选择器。
+  - 设置面板已支持实时 ROI 框选（见 1.12）；`SKYDIVE_REALTIME_ROI` 仅作为没有 UI 选区时的环境变量预设/无界面回退。
 - **实测**（安装版 + 真实 Seed-Realtime Key + 外部 WPF 测试窗；`tools` 模式）：
   - 全屏：上传 **4 帧**（2 warm-up + 2 heartbeat），跳过 3 帧，约 86–87KB/帧；两次 UIA 点击均命中，`ui_done` 完成，总耗时 8.60s；无过期误判。
   - ROI=`0.44,0.48,0.46,0.52`：上传 5 帧（含 1 次 changed），跳过 2 帧，约 **18KB/帧（约 −79%）**；两次 UIA 点击仍命中物理按钮（`screen=1084,701` / `wpf second`），回执坐标变为 ROI 归一化值（如 `ui_click` x=271,y=325；UIA 控件 x=441,y=414,w=340,h=178），且由于裁剪放大，按钮焦点变化在 ROI 中表现为 `changed:true, relevant:true`；总耗时 6.89s（单次样本，模型时延有波动）。
   - 新增 `tests/realtime-frames.test.mjs`（4 项）覆盖 warm-up、relevant 触发、心跳、缺失证据失败开放；全量测试 **798 项：795 通过、3 跳过、0 失败**。
+
+### 1.12 实时 ROI 的 UI 框选与实时提示
+
+- **设置面板**：使用模式选「实时模式」后，`操作区域` 一栏自动显示，按钮文案变为 **框选实时区域 / Select realtime ROI**；默认显示 **整个主屏（全屏上传）**，点「框选实时区域」会进入现有的主屏选区覆盖层（`selectRegion`），选完显示 ROI 尺寸（如 `640 × 480`），并出现 **清除实时区域 / Clear ROI**；`启用实时模式` 时 `region` 随 configure 一起下发，`configureExecution` 的 realtime 分支与 `Control.area`、帧流、UIA/点击/回执坐标全部复用同一 ROI。
+- **作用域与持久**：重开设置面板会从 `cfg.region` 恢复 ROI 尺寸；点「清除实时区域」后 `region=null`，重新全屏。欢迎页的「连接真实桌面」流程仍固定全屏；实时 ROI 在设置面板里配置。
+- **实时提示**：`realtimeNote` 与底部 `notice` 更新为「最多 2 FPS；变化帧 + 1.5 秒心跳；框选实时区域（ROI）后只上传并操作该区域」；选区内会额外提示“只采集并上传所选 ROI，其余屏幕不会发送”。中英文均已翻译。
+- **测试**：`tools/check-incremental-ui.mjs` 新增实时 ROI 断言（中/英各跑一遍）：profile=realtime → regionBox 可见 → 按钮/默认标签/实时提示正确 → crop 后显示 `640 × 480`、Clear ROI 可见、notice 含 ROI 隐私提示 → apply 的 payload 为 `realtime:true, modelSlot:"realtime", desktop:true, autoApprove:true, region:{width:640,height:480}` → 重开设置仍显示 ROI → clear 后 apply 的 `region:null`。本地用 Edge 运行 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=... node tools/check-ui.mjs`：四个布局检查 + 中/英 incremental UI 检查全部通过。
+- **说明**：上面的 ROI 实测数据仍来自设置 `region: {x:676,y:415,width:706,height:449}`（与 `SKYDIVE_REALTIME_ROI=0.44,0.48,0.46,0.52` 等效）的安装版 live 测试；UI 只负责选择/下发同一 `region` 对象。
 
 ## 2. 配置
 
