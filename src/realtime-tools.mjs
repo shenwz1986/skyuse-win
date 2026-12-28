@@ -187,7 +187,29 @@ export function parseRealtimeToolCall(call) {
   }
   if (!callId) error = error ?? '工具调用缺少 call_id'
   if (!name) error = error ?? '工具调用缺少 name'
-  return { callId, name, args, error }
+  const parsed = { callId, name, args, error }
+  if (call?.screenEpoch !== undefined) parsed.screenEpoch = call.screenEpoch
+  if (call?.decisionEvidence !== undefined) parsed.decisionEvidence = call.decisionEvidence
+  if (call?.decisionFrameNo !== undefined) parsed.decisionFrameNo = call.decisionFrameNo
+  return parsed
+}
+
+// Decide whether a tool action became stale between the moment the model's
+// function call arrived (the frame/evidence it was based on) and now. We only
+// reject on a *relevant* visual change, not on JPEG noise or a moved cursor.
+export function realtimeStaleDecision(tool, { currentEvidence = null, currentEpoch = null, compare = null } = {}) {
+  if (!tool || !compare) return { stale: false, reason: null, info: null }
+  const decisionEpoch = tool.screenEpoch ?? null
+  if (!decisionEpoch || !currentEpoch || decisionEpoch === currentEpoch) return { stale: false, reason: null, info: null }
+  if (!tool.decisionEvidence || !currentEvidence) return { stale: false, reason: null, info: null }
+  let info = null
+  try {
+    info = compare(tool.decisionEvidence, currentEvidence, tool.compareAction ?? null, { allowListUpdate: true })
+  } catch {
+    return { stale: false, reason: null, info: null }
+  }
+  if (info?.relevant) return { stale: true, reason: 'screen_changed', info, decisionEpoch, currentEpoch }
+  return { stale: false, reason: null, info }
 }
 
 // Map one parsed tool call to local actions. `target` is the host-resolved UIA
@@ -292,6 +314,8 @@ export function buildRealtimeToolReceipt({
   visual = null,
   changed = false,
   screenEpoch = null,
+  decisionEpoch = null,
+  stale = false,
   elapsedMs = 0,
 }) {
   const ok = !error
@@ -318,6 +342,8 @@ export function buildRealtimeToolReceipt({
     screen_epoch: screenEpoch,
     elapsed_ms: Math.max(0, Math.round(elapsedMs)),
   }
+  if (decisionEpoch != null) receipt.decision_epoch = decisionEpoch
+  if (stale) receipt.stale = true
   if (!ok) receipt.error = String(error)
   return receipt
 }

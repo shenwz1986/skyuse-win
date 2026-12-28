@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { action, delay, isAxClick, isClickHereGoal, lowRiskClick, observedLabel, ocrTarget, pointerAction, realtimeClick2First, realtimeTool, toPoint } from '../src/actions.mjs'
-import { REALTIME_TOOLS, actionsForRealtimeTool, buildRealtimeToolReceipt, parseRealtimeToolCall } from '../src/realtime-tools.mjs'
+import { REALTIME_TOOLS, actionsForRealtimeTool, buildRealtimeToolReceipt, parseRealtimeToolCall, realtimeStaleDecision } from '../src/realtime-tools.mjs'
 import { checkReplan, checkRisk, confirmListSelection, stepEvidence, decideSpeech, decisionReviewer, expectedEffect, riskReview, routeSpeech } from './dual-brain.mjs'
 import { buildDeciders, configureExecution, developmentDecisions } from './decision-provider.mjs'
 import { DuplexPreview } from './duplex-preview.mjs'
@@ -837,20 +837,28 @@ async function mapRealtimeToolCalls(calls, signal) {
       target = await resolveUiaToolTarget(call.args.target, call.args.role, signal).catch(() => null)
     }
     const mapped = actionsForRealtimeTool(call, { target })
+    const base = {
+      callId: call.callId,
+      name: call.name,
+      args: call.args,
+      ok: !mapped.error,
+      error: mapped.error ?? null,
+      target,
+      kind: mapped.kind,
+      compareAction: mapped.compareAction ?? null,
+      screenEpoch: call.screenEpoch ?? null,
+      decisionEvidence: call.decisionEvidence ?? null,
+      decisionFrameNo: call.decisionFrameNo ?? null,
+    }
     for (let i = 0; i < mapped.actions.length; i++) {
       const a = mapped.actions[i]
-      if (i === mapped.actions.length - 1 && call.name !== 'ui_done') {
+      const last = i === mapped.actions.length - 1
+      // ui_click2 has three local actions; carry the tool metadata on all of
+      // them (ack only on the trailing wait) so a stale-screen check can
+      // reject the group before the first click. Other tools are one action.
+      if (call.name !== 'ui_done' && (last || mapped.kind === 'click2')) {
         Object.defineProperty(a, realtimeTool, {
-          value: {
-            callId: call.callId,
-            name: call.name,
-            args: call.args,
-            ok: !mapped.error,
-            error: mapped.error ?? null,
-            target,
-            kind: mapped.kind,
-            compareAction: mapped.compareAction ?? null,
-          },
+          value: { ...base, ack: last },
           enumerable: false,
         })
       }
@@ -860,17 +868,98 @@ async function mapRealtimeToolCalls(calls, signal) {
   return actions
 }
 
+const REALTIME_STALE_ERROR =
+  'stale_screen：画面在决策后发生了变化，动作未执行；请基于最新画面重新决策'
+
+function staleRealtimeToolError(tool, agent) {
+  if (!tool || !agent || tool.ok === false || !['input', 'click2'].includes(tool.kind)) return null
+  const verdict = realtimeStaleDecision(tool, {
+    currentEvidence: agent.lastFrameEvidence ?? null,
+    currentEpoch: agent.lastFrameId ?? null,
+    compare: compareEvidence,
+  })
+  return verdict?.stale ? verdict : null
+}
+
+function staleWaitAction(tool) {
+  const wait = action({ name: 'wait', ms: 50 })
+  Object.defineProperty(wait, realtimeTool, {
+    value: {
+      ...tool,
+      ok: false,
+      error: REALTIME_STALE_ERROR,
+      stale: true,
+      target: null,
+      compareAction: null,
+      screenEpoch: null,
+      decisionEvidence: null,
+      ack: true,
+    },
+    enumerable: false,
+  })
+  return wait
+}
+
+// Frame-generation guard: reject a mapped tool action when a relevant visual
+// change happened after the function call arrived (e.g. a menu opened, the
+// board moved, or another window changed). A stale click2 group is replaced
+// as a whole — never send only its second click.
+function guardStaleRealtimeActions(actions, agent) {
+  if (!agent) return actions
+  const groups = new Map()
+  for (const a of actions) {
+    const tool = a?.[realtimeTool]
+    if (!tool) continue
+    if (!groups.has(tool.callId)) groups.set(tool.callId, [])
+    groups.get(tool.callId).push(a)
+  }
+  const out = []
+  const emitted = new Set()
+  for (const a of actions) {
+    const tool = a?.[realtimeTool]
+    if (!tool) {
+      out.push(a)
+      continue
+    }
+    if (emitted.has(tool.callId)) continue
+    emitted.add(tool.callId)
+    const group = groups.get(tool.callId) ?? [a]
+    const stale = staleRealtimeToolError(tool, agent)
+    if (!stale) {
+      out.push(...group)
+      continue
+    }
+    realtimeLog(
+      'action.stale',
+      JSON.stringify({
+        phase: 'plan',
+        tool: tool.name,
+        call_id: tool.callId,
+        decision_epoch: tool.screenEpoch ?? null,
+        current_epoch: agent.lastFrameId ?? null,
+        reason: stale.reason,
+      }),
+    )
+    out.push(staleWaitAction(tool))
+  }
+  return out
+}
+
 // Build and send the role=tool receipt for a completed tool action/wait.
 // `beforeEvidence` is the realtime frame evidence from before the action;
 // `changed` intentionally uses compareEvidence's `relevant` flag so JPEG noise
 // and cursor-only movement do not get reported as a successful effect.
-async function finishRealtimeToolCall(a, task, { started, beforeEvidence = null, signal } = {}) {
+async function finishRealtimeToolCall(
+  a,
+  task,
+  { started, beforeEvidence = null, signal, errorOverride = null, stale = false } = {},
+) {
   const tool = a?.[realtimeTool]
   if (!tool) return
   const agent = realtimeAgents.get(task?.activity)
   if (!agent || typeof agent.sendToolResult !== 'function') return
   try {
-    const ok = tool.ok !== false
+    const ok = tool.ok !== false && !errorOverride
     let visual = null
     let changed = false
     if (ok) {
@@ -894,11 +983,13 @@ async function finishRealtimeToolCall(a, task, { started, beforeEvidence = null,
     const receipt = buildRealtimeToolReceipt({
       tool,
       action: performed,
-      error: ok ? null : tool.error || '工具参数无效',
+      error: ok ? null : errorOverride || tool.error || '工具参数无效',
       target: tool.target ?? null,
       visual,
       changed,
       screenEpoch: agent.lastFrameId ?? agent.frameNo ?? null,
+      decisionEpoch: tool.screenEpoch ?? null,
+      stale: stale || tool.stale === true,
       elapsedMs: performance.now() - (started ?? performance.now()),
     })
     realtimeLog('tool.receipt', JSON.stringify(receipt))
@@ -946,13 +1037,16 @@ async function realtimePlan(task, signal) {
   realtimeGuards.set(task.activity, guard)
   try {
     const turn = await agent.plan({ instructions: realtimeInstructions(task), signal })
-    const actions =
+    let actions =
       turn?.kind === 'toolCalls'
         ? await mapRealtimeToolCalls(turn.calls, signal)
         : Array.isArray(turn)
           ? turn
           : turn?.actions ?? []
-    if (turn?.kind === 'toolCalls') realtimeLog('turn.tools', turn.calls.map((c) => c.name).join(','))
+    if (turn?.kind === 'toolCalls') {
+      realtimeLog('turn.tools', turn.calls.map((c) => c.name).join(','))
+      actions = guardStaleRealtimeActions(actions, agent)
+    }
     const hash = agent.lastFrameHash ?? null
     const evidence = agent.lastFrameEvidence ?? null
     let evidenceChanged
@@ -1013,7 +1107,7 @@ const host = {
   timing,
   finishTask: finishRealtimeTask,
   async afterWait(a, task, cfg, signal) {
-    if (!a?.[realtimeTool]) return
+    if (!a?.[realtimeTool] || a[realtimeTool].ack === false) return
     await finishRealtimeToolCall(a, task, {
       started: performance.now(),
       beforeEvidence: realtimeGuards.get(task?.activity)?.lastEvidence ?? null,
@@ -1354,9 +1448,35 @@ const host = {
     if (cfg.desktop) {
       if (!control) throw Error('桌面控制已退出')
       const toolCall = a[realtimeTool]
+      const toolActive = Boolean(toolCall && toolCall.ack !== false)
       const toolBefore = toolCall
         ? (realtimeGuards.get(session.task?.activity)?.lastEvidence ?? null)
         : null
+      if (toolCall && toolActive && toolCall.kind !== 'click2') {
+        const toolAgent = realtimeAgents.get(session.task?.activity)
+        const stale = staleRealtimeToolError(toolCall, toolAgent)
+        if (stale) {
+          realtimeLog(
+            'action.stale',
+            JSON.stringify({
+              phase: 'perform',
+              tool: toolCall.name,
+              call_id: toolCall.callId,
+              decision_epoch: toolCall.screenEpoch ?? null,
+              current_epoch: toolAgent?.lastFrameId ?? null,
+              reason: stale.reason,
+            }),
+          )
+          await finishRealtimeToolCall(a, session.task, {
+            started,
+            beforeEvidence: null,
+            signal,
+            errorOverride: REALTIME_STALE_ERROR,
+            stale: true,
+          })
+          return
+        }
+      }
       const pointer = a[uiaPointer]
       if (pointer) await verifyPointerBinding(a, pointer, signal)
       else if (cfg.uiaSnap && !cfg.axTree) {
@@ -1418,7 +1538,7 @@ const host = {
           throw Error('click2 的第一步点击后画面没有变化，已取消第二步点击；请重新下达任务')
         }
       }
-      if (toolCall) {
+      if (toolCall && toolActive) {
         await delay(80, signal)
         await finishRealtimeToolCall(a, session.task, { started, beforeEvidence: toolBefore, signal })
       }

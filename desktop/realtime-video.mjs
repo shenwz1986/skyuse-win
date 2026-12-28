@@ -275,6 +275,17 @@ export class RealtimeScreenPlanner {
         this.onLog?.('function.empty')
         return
       }
+      // Remember the freshest frame/evidence the decision can be based on.
+      // The host rejects the action if a relevant visual change happened
+      // before it gets to execute (frame-generation stale check).
+      const frameEpoch = this.lastFrameId ?? null
+      const decisionEvidence = this.lastFrameEvidence ?? null
+      const decisionFrameNo = this.frameNo
+      for (const call of calls) {
+        call.screenEpoch = frameEpoch
+        call.decisionEvidence = decisionEvidence
+        call.decisionFrameNo = decisionFrameNo
+      }
       const pending = this.pending
       if (!pending) {
         this.onLog?.(
@@ -289,9 +300,10 @@ export class RealtimeScreenPlanner {
       pending.finish()
       this.onLog?.(
         'response.function_call',
-        JSON.stringify(
-          calls.map((c) => ({ call_id: c.callId, name: c.name, arguments: c.arguments.slice(0, 240) })),
-        ),
+        JSON.stringify({
+          screen_epoch: frameEpoch,
+          calls: calls.map((c) => ({ call_id: c.callId, name: c.name, arguments: c.arguments.slice(0, 240) })),
+        }),
       )
       pending.resolve({ kind: 'toolCalls', calls })
       return

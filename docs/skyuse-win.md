@@ -82,6 +82,18 @@ Realtime mode now prefers **Seed-Realtime native Function Calling** (`tools` in 
   - `text`: 5/5 quickly emitted `done`, but the WPF log contained **only the first button** in every run (0/5 two-step completion); first click ≈4.31–5.08 s, total 7.37–8.49 s. Explicit role=tool receipts kept the multi-step history, whereas the text path sends `response.cancel` after parsing each action.
   - Small sample, one machine, and the WPF buttons have no strong visual change (`changed:false` while `ok:true`); this validates the protocol and trend, not a rigorous latency benchmark.
 
+## Frame-generation stale-action rejection (`screen_epoch`) and receipt enrichment
+
+Tool actions now carry the visual evidence of the decision frame instead of being executed unconditionally after the model made up its mind:
+
+- When `response.function_call_arguments.done` arrives, the client records the current `screen_epoch` (latest uploaded frame id) and `decisionEvidence` (that frame's visual evidence) on the tool call.
+- Both at **plan time** (after UIA target resolution/mapping) and **just before execution** (`host.perform`, before any mouse/keyboard input), the host checks: if `agent.lastFrameId` has advanced and `compareEvidence(decisionEvidence, currentEvidence, …)` reports `relevant` (a menu opened, board changed, window switched, another region changed), the action is stale:
+  - **no click/key/type is sent**; the host returns a `role=tool` receipt `ok:false, stale:true, error:"stale_screen：画面在决策后发生了变化，动作未执行；请基于最新画面重新决策"` and logs `action.stale`;
+  - `ui_click2` is handled as a **group**: if stale before its first click, the whole group becomes one error receipt — the second click is never sent alone;
+  - the same `screen_epoch`, or a new frame whose only difference is JPEG noise / a moved cursor (`relevant=false`), is not stale; `ui_wait`, `ui_done` and error receipts are not stale-rejected.
+- **Receipt enrichment**: each receipt now includes `decision_epoch` (frame id when the call arrived) and `stale` (only on stale rejection); `screen_epoch` is the latest frame id at receipt time; `visual` keeps `pixels_changed/target/body/relevant` so the model can distinguish a real visual change from noise.
+- **Verification**: new unit tests cover `realtimeStaleDecision`, metadata preservation and stale receipts. A post-P1 live realtime regression (tools mode) still hit both buttons (2/2) and finished with `ui_done`; receipts showed `decision_epoch:"frame_2" → screen_epoch:"frame_5"` with no false stale rejection. A real race-condition injection (screen changes between decision and execution) is not yet automated live; it is covered by unit tests and the code path.
+
 ## Measured performance (Windows 10, 1920×1080, 125% scaling)
 
 | Metric | Result |
@@ -99,7 +111,7 @@ Realtime mode now prefers **Seed-Realtime native Function Calling** (`tools` in 
 npm test
 ```
 
-791 tests: 788 pass, 3 skip, 0 fail on the development machine. The suite includes upstream v0.6.1 tests, realtime action parsing (`click2`), realtime/auto configuration tests, pointer-shortcut tests, and new UIA snapping/protocol/timeout tests and realtime no-progress/click2 guard tests and native tool mapping/receipt tests.
+794 tests: 791 pass, 3 skip, 0 fail on the development machine. The suite includes upstream v0.6.1 tests, realtime action parsing (`click2`), realtime/auto configuration tests, pointer-shortcut tests, and new UIA snapping/protocol/timeout tests and realtime no-progress/click2 guard tests and native tool mapping/receipt tests and stale-frame decision tests.
 
 ## Limitations and safety
 

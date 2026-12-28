@@ -8,6 +8,7 @@ import {
   buildRealtimeToolReceipt,
   normalizeRealtimeKey,
   parseRealtimeToolCall,
+  realtimeStaleDecision,
 } from '../src/realtime-tools.mjs'
 
 test('realtime tools use the Seed-Realtime top-level function schema', () => {
@@ -173,4 +174,52 @@ test('realtimeTool marker survives action() copies and receipts are compact stru
     screen_epoch: 'frame_12',
     elapsed_ms: 322,
   })
+})
+
+test('parseRealtimeToolCall preserves the decision frame metadata', () => {
+  const evidence = { marker: 'frame-evidence' }
+  const parsed = parseRealtimeToolCall({
+    callId: 'c10',
+    name: 'ui_click',
+    arguments: '{"x":1,"y":2}',
+    screenEpoch: 'frame_3',
+    decisionEvidence: evidence,
+    decisionFrameNo: 3,
+  })
+  assert.equal(parsed.screenEpoch, 'frame_3')
+  assert.equal(parsed.decisionEvidence, evidence)
+  assert.equal(parsed.decisionFrameNo, 3)
+})
+
+test('realtimeStaleDecision rejects only a relevant visual change after the decision frame', () => {
+  const tool = {
+    screenEpoch: 'frame_3',
+    decisionEvidence: { id: 'before' },
+    compareAction: { name: 'click', x: 10, y: 20 },
+  }
+  const compare = (_a, b) => ({ relevant: Boolean(b.relevant), changed: Boolean(b.relevant), target: false, body: false })
+  assert.equal(realtimeStaleDecision(tool, { currentEvidence: { relevant: true }, currentEpoch: 'frame_5', compare }).stale, true)
+  // Same frame epoch is never stale, even if the evidence object differs.
+  assert.equal(realtimeStaleDecision(tool, { currentEvidence: { relevant: true }, currentEpoch: 'frame_3', compare }).stale, false)
+  // A new frame with no relevant change (JPEG noise, cursor) is not stale.
+  assert.equal(realtimeStaleDecision(tool, { currentEvidence: { relevant: false }, currentEpoch: 'frame_5', compare }).stale, false)
+  // Without decision evidence or comparator we cannot prove staleness.
+  assert.equal(realtimeStaleDecision({ ...tool, decisionEvidence: null }, { currentEvidence: {}, currentEpoch: 'frame_5', compare }).stale, false)
+  assert.equal(realtimeStaleDecision(tool, { currentEvidence: {}, currentEpoch: 'frame_5', compare: null }).stale, false)
+})
+
+test('stale receipts carry error, decision_epoch and stale fields', () => {
+  const receipt = buildRealtimeToolReceipt({
+    tool: { callId: 's1', name: 'ui_click', screenEpoch: 'frame_3' },
+    error: 'stale_screen：画面在决策后发生了变化，动作未执行；请基于最新画面重新决策',
+    stale: true,
+    screenEpoch: 'frame_5',
+    decisionEpoch: 'frame_3',
+    elapsedMs: 4,
+  })
+  assert.equal(receipt.ok, false)
+  assert.equal(receipt.stale, true)
+  assert.equal(receipt.decision_epoch, 'frame_3')
+  assert.equal(receipt.screen_epoch, 'frame_5')
+  assert.match(receipt.error, /stale_screen/)
 })

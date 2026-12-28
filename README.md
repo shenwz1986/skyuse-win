@@ -11,6 +11,7 @@ What this fork adds on top of upstream:
 - **Windows UIA controls** — UI Automation control IDs in single-brain vision, click snapping to activation-only controls, and UIA-bound `点击这里` on Windows (no new runtime dependency).
 - **Realtime guard** — repeated unchanged actions get one corrective feedback turn, then stop; a `click2` whose first click produced no visible change cancels the second click.
 - **Realtime native tools** — Seed-Realtime Function Calling (`ui_click`/`ui_click2`/`ui_type`/`ui_key`/`ui_scroll`/`ui_drag`/`ui_wait`/`ui_done`) with UIA target binding, structured receipts and automatic continuation; `SKYDIVE_REALTIME_TOOLS=0` restores the legacy text-JSON prompt.
+- **Stale-frame guard** — a tool action is rejected with a `stale_screen` receipt if relevant screen change happened after the decision frame (plan-time and pre-execution checks).
 - **Upstream v0.6.1** — Windows HiDPI/UIPI/SendInput fixes, auto-run for routine steps, checkpointed pause/resume, browser direct navigation, Welcome/startup flow, one-line installers, updater, MCP improvements and more.
 
 - **Chinese guide / 中文说明:** [docs/skyuse-win.zh-CN.md](docs/skyuse-win.zh-CN.md)

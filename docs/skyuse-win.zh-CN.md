@@ -122,6 +122,18 @@ Windows 以前只有 macOS AX 有“控件 ID”能力；本版本补上 **Windo
   - `text`：5/5 都很快输出 `done`，但 WPF 日志**只记录到第一个按钮**，两步完成 0/5；首击约 4.31–5.08s，总耗时 7.37–8.49s。原生工具回执作为明确的 role=tool 历史，让模型持续记得“第一个已点、还要点第二个”；文本路径的动作在解析后发送 `response.cancel`，多步保持明显更弱。
   - 样本很小、WPF 按钮点击无显著画面变化（因此回执 `changed:false` 但 `ok:true`），只用于验证协议与趋势，不是严格性能测试。
 
+### 1.10 帧代际过期动作拒绝（screen_epoch）与回执增强
+
+工具动作现在带有**决策帧证据**，不再无条件执行模型稍早决定的动作：
+
+- 收到 `response.function_call_arguments.done` 时，记录当时的 `screen_epoch`（最近上传帧号）与 `decisionEvidence`（该帧的视觉证据），随工具调用传到宿主。
+- 在 **计划阶段**（UIA 目标解析/映射完成后）和 **执行前**（`host.perform` 真正动手前）各检查一次：如果当前 `agent.lastFrameId` 已变化，且 `compareEvidence(decisionEvidence, currentEvidence, …)` 的 `relevant` 为真（例如菜单弹出、棋盘变了、窗口切换、其他区域发生变化），则判定动作已过期：
+  - **不发送点击/按键/输入**；返回 `ok:false, stale:true, error:"stale_screen：画面在决策后发生了变化，动作未执行；请基于最新画面重新决策"` 的 role=tool 回执，并记录 `action.stale`；
+  - `ui_click2` 按**整组**处理：只要首击前发现过期，替换为一条错误回执，绝不单独补发第二击；
+  - 相同 `screen_epoch`、或新帧只是 JPEG 噪声/光标移动（`relevant=false`）时不会误判；`ui_wait`、`ui_done` 与参数错误回执不做过期拒绝（等待本身不改变状态）。
+- **回执增强**：每条回执新增 `decision_epoch`（模型决定时的帧号）与 `stale`（仅过期拒绝时为 `true`）；`screen_epoch` 仍是回执时的最新帧号；`visual` 保留 `pixels_changed/target/body/relevant` 四项，便于模型区分“画面变了”和“仅是噪声”。
+- **验证**：新增 `realtimeStaleDecision` / 元数据 / 过期回执单测；P1 后的安装版真实实时回归（`tools` 模式）仍为 2/2 按钮命中、`ui_done` 完成，回执如 `decision_epoch:"frame_2" → screen_epoch:"frame_5"`，未出现误判过期；`action.stale` 的**真实竞争条件**（决策后界面变化）尚未做自动化 live 注入测试，由单测与代码路径覆盖。
+
 ## 2. 配置
 
 复制 `.env.example` 为 `.env`，按需填写。**不要提交 `.env`，不要把真实 Key 写进代码、README 或截图。**
@@ -157,7 +169,7 @@ npm start
 npm test
 ```
 
-- 全量单元测试：**791 项，788 通过、3 跳过、0 失败**（本机实测；含上游 v0.6.1 测试、实时动作解析测试、指针快捷测试，以及新增的 UIA 吸附/协议/超时测试、实时无效动作守卫/click2 首击测试、Seed-Realtime 原生工具映射/回执测试）
+- 全量单元测试：**794 项，791 通过、3 跳过、0 失败**（本机实测；含上游 v0.6.1 测试、实时动作解析测试、指针快捷测试，以及新增的 UIA 吸附/协议/超时测试、实时无效动作守卫/click2 首击测试、Seed-Realtime 原生工具映射/回执测试、帧代际过期判定测试）
 - 桌面练习画布 E2E：`npm run test:desktop`（需要可用的 Electron 环境）
 - 实时模式设置页检查由本地开发脚本覆盖（未随仓库发布）
 
