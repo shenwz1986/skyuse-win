@@ -89,6 +89,13 @@ export async function checkIncrementalUI(browser, origin, lang) {
       connection: { source: 'default', canPersist: true },
       canInstallVoice: true,
       defaultVisionSlot: null,
+      grounding: {
+        configured: true,
+        envDisabled: false,
+        keySet: true,
+        model: 'qwen3-vl-plus',
+        host: 'dashscope.aliyuncs.com',
+      },
     }
     const routes = {
       deepseek: { model: 'deepseek-flash', endpoint: 'https://vision.invalid' },
@@ -956,17 +963,37 @@ export async function checkIncrementalUI(browser, origin, lang) {
     await $('notice').innerText(),
     lang === 'en' ? /Only the selected ROI is captured and uploaded/ : /只采集并上传所选 ROI/,
   )
+  assert(await $('groundingBox').isVisible())
+  assert.equal(await $('grounding').isEnabled(), true)
+  assert.equal(await $('grounding').isChecked(), true)
+  assert.match(await $('groundingNote').innerText(), /qwen3-vl-plus/)
+  assert.match(await $('groundingNote').innerText(), /dashscope\.aliyuncs\.com/)
+  assert.match(
+    await $('notice').innerText(),
+    lang === 'en' ? /Grounding fallback is ON/ : /Grounding 兜底已开启/,
+  )
   await $('apply').click()
   const roiApplied = await page.evaluate(() => window.applied)
   assert.equal(roiApplied.realtime, true)
   assert.equal(roiApplied.modelSlot, 'realtime')
   assert.equal(roiApplied.desktop, true)
   assert.equal(roiApplied.autoApprove, true)
+  assert.equal(roiApplied.grounding, true)
   assert.equal(roiApplied.region.width, 640)
   assert.equal(roiApplied.region.height, 480)
   await page.waitForTimeout(50)
   await $('config').click()
   assert.equal(await $('regionLabel').innerText(), '640 × 480')
+  assert.equal(await $('grounding').isChecked(), true)
+  await $('grounding').uncheck()
+  assert.match(
+    await $('groundingNote').innerText(),
+    lang === 'en' ? /Off: UIA misses return an error receipt/ : /已关闭：UIA 找不到 target/,
+  )
+  assert.match(
+    await $('notice').innerText(),
+    lang === 'en' ? /Grounding fallback is OFF/ : /Grounding 兜底已关闭/,
+  )
   await $('fullScreen').click()
   assert.equal(
     await $('regionLabel').innerText(),
@@ -976,6 +1003,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   const fullApplied = await page.evaluate(() => window.applied)
   assert.equal(fullApplied.realtime, true)
   assert.equal(fullApplied.region, null)
+  assert.equal(fullApplied.grounding, false)
 
   assert.deepEqual(errors, [])
   await page.close()

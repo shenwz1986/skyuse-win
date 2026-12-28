@@ -64,6 +64,27 @@ test('realtime mode works without a screenshot model and fixes its own execution
   )
 })
 
+test('realtime grounding is enabled only when configured and can be toggled off for the session', () => {
+  const configured = loadConfig(devNull, {
+    SKYDIVE_REALTIME_API_KEY: 'realtime-key',
+    SKYDIVE_GROUNDING_URL: 'https://dashscope.example/compatible-mode/v1',
+    SKYDIVE_GROUNDING_API_KEY: 'grounding-key',
+    SKYDIVE_GROUNDING_MODEL: 'qwen3-vl-plus',
+  })
+  const options = { mode: 'vision', desktop: true, realtime: true }
+  assert.equal(executionSettings(options, configured).grounding, true)
+  assert.equal(executionSettings({ ...options, grounding: false }, configured).grounding, false)
+
+  const noUrl = loadConfig(devNull, { SKYDIVE_REALTIME_API_KEY: 'realtime-key' })
+  assert.equal(executionSettings(options, noUrl).grounding, false)
+  const envDisabled = loadConfig(devNull, {
+    SKYDIVE_REALTIME_API_KEY: 'realtime-key',
+    SKYDIVE_GROUNDING_URL: 'https://dashscope.example/compatible-mode/v1',
+    SKYDIVE_GROUNDING: '0',
+  })
+  assert.equal(executionSettings(options, envDisabled).grounding, false)
+})
+
 test('native vision starts in fast Single and both continuous modes require manual desktop approval', () => {
   for (const brain of [undefined, 'dual']) {
     const cfg = executionSettings({ ...desktop, brain, fastClicks: true, countdown: true }, config)

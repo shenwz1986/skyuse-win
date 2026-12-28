@@ -183,6 +183,23 @@ Windows 以前只有 macOS AX 有“控件 ID”能力；本版本补上 **Windo
   - 另修正：实时模式 `done` 不再用 `task.before === task.frame`（帧门控下它们是上传帧 hash，不是视觉证据）来拒绝完成；工具回执/过期/重复守卫负责验收，避免静态屏幕成功点击后误报“未观察到界面变化”。
   - 新增 `tests/realtime-grounding.test.mjs` 6 项（请求构造、多种返回解析、错误/中止、缺 `y` 兼容）；全量测试 **806 项：803 通过、3 跳过、0 失败**。
 
+### 1.14 Grounding 的设置面板开关与状态显示
+
+实时模式下，设置面板新增 **「UIA 未命中时用视觉 Grounding 兜底」** 复选框与状态说明（`groundingBox` / `groundingNote`）：
+
+- **仅在实时模式显示**；默认勾选（若已配置 URL 且未被 `.env` 关闭）。`apply` 时 `grounding` 布尔随 configure 下发；`executionSettings` 的 realtime 分支把它写入 `settings.grounding`（仅当 `SKYDIVE_GROUNDING_URL` 存在且 `SKYDIVE_GROUNDING != 0` 才可为 true）；`configure` 返回的 `caps.grounding = {configured, envDisabled, keySet, model, host}` 供 UI 显示（不暴露 Key）。
+- **状态文案**：
+  - 已开启：`已开启：qwen3-vl-plus @ dashscope.aliyuncs.com。仅当 ui_click(target) 找不到 UIA 控件时发送当前 ROI 截图。`（英文对应）
+  - 已关闭：`已关闭：UIA 找不到 target 时直接返回错误回执，不发送截图。`
+  - `.env` 中 `SKYDIVE_GROUNDING=0`：`grounding 已在 .env 关闭（SKYDIVE_GROUNDING=0）。`，复选框禁用；
+  - 未配置 URL：`未配置：请在 .env 设置 SKYDIVE_GROUNDING_URL（云端端点还需 API Key）。`，复选框禁用。
+  - 底部 `notice` 同步追加 `Grounding 兜底已开启/已关闭…` 一行，说明何时会把 ROI 截图发给哪个端点。
+- **运行时行为**：会话关闭后 `realtimeGroundingAvailable()` 为 false，UIA 未命中时**不发任何 grounding HTTP 请求**，返回 `ok:false` 回执：`未找到 UIA 控件“Save”，grounding 也失败：grounding 已在本次会话关闭`；模型仍可按原有逻辑改用显式 `x/y` 或换目标。
+- **实测**（安装版 + 真实 Seed-Realtime Key + WPF 自绘 Save 卡片）：
+  - 开关 ON（默认）：UIA 0 候选 → grounding `qwen3-vl-plus` 返回 `(698,737)`（1242ms）→ 点击屏幕 `1460,931` 命中 Save 卡片 → `ui_done`，7.91s。
+  - 开关 OFF（configure 传 `grounding:false`）：无 grounding 请求；日志 `grounding {ok:false,error:"grounding 已在本次会话关闭"}`；错误回执后模型自行给坐标 `(690,730)` → 点击 `1453,928` → 仍完成，6.88s（说明关闭只停用云端兜底，不阻止模型显式坐标）。
+- **测试**：`tests/native-route.test.mjs` 新增 grounding settings 测试（默认 on、`grounding:false`、无 URL、`SKYDIVE_GROUNDING=0`）；`tools/check-incremental-ui.mjs` 扩展实时 ROI 测试：groundingBox 可见、默认勾选、状态显示 `qwen3-vl-plus @ dashscope...`、notice ON、apply `grounding:true`；重开设置后取消勾选 → 状态/notice 变为 OFF → apply `grounding:false`。本地 `node tools/check-ui.mjs`（Edge）全部通过；全量单测 **807 项：804 通过、3 跳过、0 失败**。
+
 ## 2. 配置
 
 复制 `.env.example` 为 `.env`，按需填写。**不要提交 `.env`，不要把真实 Key 写进代码、README 或截图。**
@@ -218,7 +235,7 @@ npm start
 npm test
 ```
 
-- 全量单元测试：**806 项，803 通过、3 跳过、0 失败**（本机实测；含上游 v0.6.1 测试、实时动作解析测试、指针快捷测试，以及新增的 UIA 吸附/协议/超时测试、实时无效动作守卫/click2 首击测试、Seed-Realtime 原生工具映射/回执测试、帧代际过期判定测试、帧门控测试、grounding 请求/解析测试）
+- 全量单元测试：**807 项，804 通过、3 跳过、0 失败**（本机实测；含上游 v0.6.1 测试、实时动作解析测试、指针快捷测试，以及新增的 UIA 吸附/协议/超时测试、实时无效动作守卫/click2 首击测试、Seed-Realtime 原生工具映射/回执测试、帧代际过期判定测试、帧门控测试、grounding 请求/解析测试、grounding 开关设置测试）
 - 桌面练习画布 E2E：`npm run test:desktop`（需要可用的 Electron 环境）
 - 实时模式设置页检查由本地开发脚本覆盖（未随仓库发布）
 

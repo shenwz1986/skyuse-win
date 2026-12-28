@@ -87,6 +87,7 @@ export function executionSettings(options, config, textVerifier = false, fastDec
       continuous: false,
       prelocate: false,
       uiaSnap,
+      grounding: config.groundingEnabled !== false && Boolean(config.groundingUrl) && options.grounding !== false,
     }
   }
   const vision = options.mode === 'vision'

@@ -289,6 +289,7 @@ const translations = {
   '整个主屏（全屏上传）': 'Entire display (full upload)',
   框选工作区: 'Select area',
   框选实时区域: 'Select realtime ROI',
+  'UIA 未命中时用视觉 Grounding 兜底': 'Use vision grounding when UIA misses a target',
   清除: 'Clear',
   清除实时区域: 'Clear ROI',
   请重新框选屏幕区域: 'Select a screen area again.',

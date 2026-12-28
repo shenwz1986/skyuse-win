@@ -829,9 +829,18 @@ async function resolveUiaToolTarget(target, role, signal) {
   }
 }
 
+function realtimeGroundingAvailable() {
+  return (
+    config.groundingEnabled !== false &&
+    Boolean(config.groundingUrl) &&
+    session.config?.grounding !== false
+  )
+}
+
 async function groundRealtimeClickTarget(call, signal) {
   if (config.groundingEnabled === false) throw Error('grounding 已禁用（SKYDIVE_GROUNDING=0）')
   if (!config.groundingUrl) throw Error('未配置 SKYDIVE_GROUNDING_URL')
+  if (session.config?.grounding === false) throw Error('grounding 已在本次会话关闭')
   const shot = await image(signal, true)
   const res = await groundTarget({
     url: config.groundingUrl,
@@ -868,21 +877,39 @@ async function mapRealtimeToolCalls(calls, signal) {
       // UIA miss: fall back to the vision grounding endpoint only when the
       // model did not provide a usable coordinate pair itself.
       if (!target && (call.args.x == null || call.args.y == null)) {
-        try {
-          const result = await groundRealtimeClickTarget(call, signal)
-          grounded = result.point
-          groundedMeta = result.meta
-        } catch (error) {
-          groundingError = error?.message ?? String(error)
+        if (!realtimeGroundingAvailable()) {
+          groundingError =
+            config.groundingEnabled === false
+              ? 'grounding 已在配置中禁用（SKYDIVE_GROUNDING=0）'
+              : !config.groundingUrl
+                ? '未配置 SKYDIVE_GROUNDING_URL'
+                : 'grounding 已在本次会话关闭'
           realtimeLog(
             'grounding',
             JSON.stringify({
               ok: false,
               target: call.args.target,
               role: call.args.role ?? null,
-              error: groundingError.slice(0, 240),
+              error: groundingError,
             }),
           )
+        } else {
+          try {
+            const result = await groundRealtimeClickTarget(call, signal)
+            grounded = result.point
+            groundedMeta = result.meta
+          } catch (error) {
+            groundingError = error?.message ?? String(error)
+            realtimeLog(
+              'grounding',
+              JSON.stringify({
+                ok: false,
+                target: call.args.target,
+                role: call.args.role ?? null,
+                error: groundingError.slice(0, 240),
+              }),
+            )
+          }
         }
       }
     }
@@ -2148,6 +2175,19 @@ function capabilities() {
           ? true
           : Boolean(systemPreferences.isTrustedAccessibilityClient?.(false))
         : false,
+    },
+    grounding: {
+      configured: Boolean(config.groundingUrl) && config.groundingEnabled !== false,
+      envDisabled: config.groundingEnabled === false,
+      keySet: Boolean(config.groundingKey),
+      model: config.groundingModel,
+      host: (() => {
+        try {
+          return new URL(config.groundingUrl).host
+        } catch {
+          return ''
+        }
+      })(),
     },
   }
 }

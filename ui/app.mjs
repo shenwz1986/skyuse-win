@@ -426,6 +426,28 @@ function notice() {
     : t(realtimeProfile ? '整个主屏（全屏上传）' : '整个主屏')
   $('crop').textContent = t(realtimeProfile ? '框选实时区域' : '框选工作区')
   $('fullScreen').textContent = t(realtimeProfile ? '清除实时区域' : '清除')
+  const groundingInfo = caps?.grounding ?? {}
+  const groundingReady = !!groundingInfo.configured && !groundingInfo.envDisabled
+  $('groundingBox').hidden = !realtimeProfile
+  $('groundingNote').hidden = !realtimeProfile
+  $('grounding').disabled = !groundingReady
+  if (!groundingReady) $('grounding').checked = false
+  const groundingOn = groundingReady && $('grounding').checked
+  $('groundingNote').textContent = groundingInfo.envDisabled
+    ? en
+      ? 'Grounding is disabled in .env (SKYDIVE_GROUNDING=0).'
+      : 'grounding 已在 .env 关闭（SKYDIVE_GROUNDING=0）。'
+    : !groundingInfo.configured
+      ? en
+        ? 'Not configured: set SKYDIVE_GROUNDING_URL (and an API key for hosted endpoints) in .env.'
+        : '未配置：请在 .env 设置 SKYDIVE_GROUNDING_URL（云端端点还需 API Key）。'
+      : groundingOn
+        ? en
+          ? `On: ${groundingInfo.model} @ ${groundingInfo.host || 'configured endpoint'}. Only the current ROI screenshot is sent when ui_click(target) finds no UIA control.`
+          : `已开启：${groundingInfo.model} @ ${groundingInfo.host || '已配置端点'}。仅当 ui_click(target) 找不到 UIA 控件时发送当前 ROI 截图。`
+        : en
+          ? 'Off: UIA misses return an error receipt without sending a screenshot.'
+          : '已关闭：UIA 找不到 target 时直接返回错误回执，不发送截图。'
   $('preferences').hidden = mode === 'local'
   $('verifyGoalBox').hidden = !native || !model?.textOnly || !caps.goalVerifier || $('guide').checked
   incrementalOptions(model, desktop)
@@ -634,6 +656,16 @@ function notice() {
           ? 'Only the selected ROI is captured and uploaded; the rest of the screen stays local.'
           : '只采集并上传所选 ROI，其余屏幕不会发送。',
       )
+    if (groundingReady)
+      parts.push(
+        groundingOn
+          ? en
+            ? `Grounding fallback is ON (${groundingInfo.model} @ ${groundingInfo.host || 'configured endpoint'}); the ROI screenshot is sent only when ui_click(target) misses UIA.`
+            : `Grounding 兜底已开启（${groundingInfo.model} @ ${groundingInfo.host || '已配置端点'}）；仅在 ui_click(target) 未命中 UIA 时发送 ROI 截图。`
+          : en
+            ? 'Grounding fallback is OFF; UIA misses return an error without sending a screenshot.'
+            : 'Grounding 兜底已关闭；UIA 找不到 target 时只返回错误回执，不发送截图。',
+      )
     parts.push(
       en
         ? 'Move the mouse to take over; press Esc twice to exit.'
@@ -671,6 +703,8 @@ function showSettings(desktop = cfg.desktop) {
   $('profile').value = cfg.realtime ? 'realtime' : 'custom'
   $('target').value = desktop ? 'desktop' : 'lab'
   region = cfg.region ?? null
+  $('grounding').checked =
+    !!caps?.grounding?.configured && !caps?.grounding?.envDisabled && cfg.grounding !== false
   $('mode').value = modeChoice(cfg)
   const profile = visionProfile($('mode').value)
   const vision = !!profile && !profile.textOnly
@@ -1475,6 +1509,7 @@ $('apply').onclick = async () => {
     const continuous = !axTree && !verifyGoal && canRunSteps() && $('continuous').checked
     await call('configure', {
       region,
+      grounding: realtime && $('grounding').checked,
       localOcr: !realtime && !$('ocrBox').hidden && $('localOcr').checked,
       quick: $('quick').checked,
       desktop,
@@ -1563,7 +1598,7 @@ $('brain').onchange = () => {
   $('axTree').checked = false
   notice()
 }
-for (const id of ['fastClicks', 'autoApprove', 'realtime', 'taskReview', 'autoOrdinary', 'verifyGoal', 'quick'])
+for (const id of ['fastClicks', 'autoApprove', 'realtime', 'taskReview', 'autoOrdinary', 'verifyGoal', 'quick', 'grounding'])
   $(id).onchange = notice
 $('instructions').oninput = notice
 $('guide').onchange = () => {

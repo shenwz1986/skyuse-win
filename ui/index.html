@@ -166,6 +166,8 @@
       <div class="setting" id="regionBox" hidden><span id="regionLabel">整个主屏</span>
         <div class="row"><button id="fullScreen" hidden>清除</button><button id="crop" class="outline">框选工作区</button></div>
       </div>
+      <label class="setting" id="groundingBox" hidden for="grounding">UIA 未命中时用视觉 Grounding 兜底<input type="checkbox" id="grounding" autocomplete="off"></label>
+      <p id="groundingNote" hidden></p>
       <div class="setting" id="modeBox"><label for="mode">输入方式</label>
         <select id="mode">
           <option value="local">本地指令</option>
