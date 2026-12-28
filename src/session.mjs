@@ -172,7 +172,11 @@ function claimedAction(goal, answer) {
 function checkModelStep(task, a, config) {
   if (a.name === 'done') {
     const acted = task.history.some(isInput)
-    if (acted && (task.before == null || task.frame == null || task.before === task.frame))
+    // Realtime frames are upload-gated and task.before/frame are frame hashes,
+    // not visual evidence; tool receipts + the stale/repeat guards already
+    // evaluate the action. Do not reject done just because no new frame hash
+    // was uploaded after a click on a static screen.
+    if (acted && !config.realtime && (task.before == null || task.frame == null || task.before === task.frame))
       throw Error('未观察到界面变化，无法确认操作结果，请检查屏幕')
     if (
       config.desktop &&

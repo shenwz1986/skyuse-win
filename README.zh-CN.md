@@ -13,6 +13,7 @@
 - **实时原生工具**：Seed-Realtime Function Calling（`ui_click`/`ui_click2`/`ui_type`/`ui_key`/`ui_scroll`/`ui_drag`/`ui_wait`/`ui_done`），支持 UIA 目标绑定、结构化回执和自动续轮；`SKYDIVE_REALTIME_TOOLS=0` 可回到旧的文本 JSON 提示。
 - **过期帧守卫**：决策帧之后若出现相关画面变化，动作在计划阶段/执行前被拒绝并返回 `stale_screen` 回执。
 - **帧门控与 ROI**：只上传相关变化帧 + 1.5s 心跳；实时模式的设置面板有 **框选实时区域 / 清除实时区域**；`SKYDIVE_REALTIME_ROI="x,y,w,h"`（0–1 比例）仍作为环境变量回退。
+- **Grounding 兜底**：`ui_click(target)` 在 UIA 找不到控件时，可用 `SKYDIVE_GROUNDING_URL` 指向任意 OpenAI 兼容视觉端点（已用 DashScope `qwen3-vl-plus` 实测），从 ROI 截图定位目标。
 - **上游 v0.6.1**：Windows 高 DPI/UIPI/SendInput 修复、自动执行常规操作、暂停/续跑检查点、网址直达、启动引导与浮窗、一行安装脚本、更新器、MCP 增强等。
 
 - **中文说明（详细）:** [docs/skyuse-win.zh-CN.md](docs/skyuse-win.zh-CN.md)

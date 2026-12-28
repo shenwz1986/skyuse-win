@@ -110,7 +110,7 @@ The realtime frame loop no longer blindly uploads every 2 FPS screenshot:
 - **Measured** (installed app, real Seed-Realtime key, external WPF test window, tools mode):
   - Full screen: **4 uploads** (2 warm-up + 2 heartbeat), 3 skips, ≈86–87 KB/frame; both UIA clicks hit, `ui_done` completed, total 8.60 s; no false stale rejection.
   - ROI=`0.44,0.48,0.46,0.52`: 5 uploads (including one `changed`), 2 skips, ≈**18 KB/frame (≈−79%)**; both UIA clicks still hit the physical buttons (`screen=1084,701` / `wpf second`); receipt coordinates become ROI-normalised (e.g. `ui_click` x=271,y=325; UIA control x=441,y=414,w=340,h=178), and the crop makes the button focus change show up as `changed:true, relevant:true`; total 6.89 s (single sample; model latency varies).
-  - New `tests/realtime-frames.test.mjs` (4 tests) covers warm-up, relevant-only trigger, heartbeat and fail-open; full suite **798 tests: 795 pass, 3 skip, 0 fail**.
+  - New `tests/realtime-frames.test.mjs` (4 tests) covers warm-up, relevant-only trigger, heartbeat and fail-open; full suite **806 tests: 803 pass, 3 skip, 0 fail**.
 
 ## Realtime ROI picker in Settings and updated realtime copy
 
@@ -119,6 +119,29 @@ The realtime frame loop no longer blindly uploads every 2 FPS screenshot:
 - **Realtime copy**: `realtimeNote` and the bottom `notice` now say up to 2 FPS, relevant-change frames + 1.5 s heartbeat, and that only the selected ROI is uploaded and operated; with an ROI selected, a privacy line states that only the ROI is captured/uploaded and the rest of the screen stays local. Both Chinese and English are translated.
 - **Tests**: `tools/check-incremental-ui.mjs` now covers the realtime ROI picker in both languages: profile=realtime → regionBox visible → labels and realtime copy → crop shows `640 × 480`, Clear ROI and ROI privacy note → applied payload has `realtime:true, modelSlot:"realtime", desktop:true, autoApprove:true, region:{width:640,height:480}` → reopening restores ROI → clear/apply sends `region:null`. Locally, `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=... node tools/check-ui.mjs` passed all four layout checks and both zh/en incremental UI checks with Edge.
 - **Note**: the ROI live numbers above came from the installed app with `region: {x:676,y:415,width:706,height:449}` (equivalent to `SKYDIVE_REALTIME_ROI=0.44,0.48,0.46,0.52`); the UI sends the same `region` object.
+
+## Vision grounding fallback when UIA does not expose a target (DashScope `qwen3-vl-plus`)
+
+When `ui_click(target="…")` finds no Windows UIA control and the model did not supply usable `x`/`y`, the host calls a configurable **OpenAI-compatible vision `/chat/completions`** endpoint and feeds the returned point through the normal stale guard / click receipt:
+
+- **Config** (`.env`, never committed):
+  ```dotenv
+  SKYDIVE_GROUNDING=1
+  SKYDIVE_GROUNDING_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+  SKYDIVE_GROUNDING_MODEL=qwen3-vl-plus
+  SKYDIVE_GROUNDING_API_KEY=<your DashScope key>
+  SKYDIVE_GROUNDING_TIMEOUT_MS=8000
+  ```
+  `DASHSCOPE_API_KEY` is accepted as the key too; `SKYDIVE_GROUNDING=0` or an empty URL disables the fallback. Any OpenAI-compatible vision endpoint (vLLM/SGLang/Ollama/self-hosted) works.
+- **Triggers only** when `ui_click` has a `target`, UIA exact/substring/role resolution fails, and `x`/`y` are incomplete. UIA hits and plain coordinate clicks never call grounding; `ui_click2` does not call it either.
+- **Request**: captures the **current ROI screenshot** (JPEG data URL; no key, nothing outside the ROI) as `image_url`, and asks for only `{"x":int,"y":int}` in 0–1000 coordinates relative to the image (`temperature:0`, `max_tokens:80`).
+- **Parser**: clean JSON, markdown fences, prose-wrapped JSON, `[x,y]`, `{point:[x,y]}`, `{bbox:[x1,y1,x2,y2]}` (centre), and the occasional malformed qwen reply missing the `"y"` key (`{"x": 694, 738}`). Coordinates must be 0–1000; HTTP errors/timeouts/unparseable output produce an `ok:false` receipt (`error` says UIA not found **and** grounding failed), never a silent guess or click.
+- **Receipt**: success has `uia:null` and `grounded:{model,target,role,x,y,latency_ms}`; `x/y` are the final click coordinates; `realtime.log` records `grounding {ok,model,target,x,y,latency_ms}` without screenshot/key. Grounded clicks still go through `screen_epoch` stale checks.
+- **Measured** (installed app, real Seed-Realtime key, DashScope `qwen3-vl-plus`):
+  - synthetic 640×400 image with a blue Save button centred at ≈`(773,738)`: `qwen3-vl-plus` returned `{"x":775,"y":738}` in ≈0.90 s; `qwen3.5-omni-flash` returned `{"x":[773,745]}` plus markdown, so it is not preferred.
+  - external WPF custom-drawn **Save** card (Border+TextBlock, not a UIA Button): UIA candidates 0 → grounding, `qwen3-vl-plus` returned `(694,738)` (ROI coordinates → screen `1456,933`, inside the Save card); receipt `ok:true, grounded:{model:"qwen3-vl-plus",target:"Save",x:694,y:738,latency_ms:1770}`; WPF log `grounding screen=1456,933`; `ui_done` completed; total 8.46 s.
+  - Also fixed: realtime `done` no longer rejects completion because `task.before === task.frame` (under frame gating these are uploaded-frame hashes, not visual evidence); tool receipts/stale/repeat guards handle validation, avoiding a false "no visible change" after a successful static-screen click.
+  - New `tests/realtime-grounding.test.mjs` (6 tests: request shape, reply parsing, errors/abort, missing-`y` tolerance); full suite **806 tests: 803 pass, 3 skip, 0 fail**.
 
 ## Measured performance (Windows 10, 1920×1080, 125% scaling)
 
@@ -137,7 +160,7 @@ The realtime frame loop no longer blindly uploads every 2 FPS screenshot:
 npm test
 ```
 
-798 tests: 795 pass, 3 skip, 0 fail on the development machine. The suite includes upstream v0.6.1 tests, realtime action parsing (`click2`), realtime/auto configuration tests, pointer-shortcut tests, and new UIA snapping/protocol/timeout tests and realtime no-progress/click2 guard tests and native tool mapping/receipt tests and stale-frame decision tests and frame-gate tests.
+806 tests: 803 pass, 3 skip, 0 fail on the development machine. The suite includes upstream v0.6.1 tests, realtime action parsing (`click2`), realtime/auto configuration tests, pointer-shortcut tests, and new UIA snapping/protocol/timeout tests and realtime no-progress/click2 guard tests and native tool mapping/receipt tests and stale-frame decision tests, frame-gate tests and grounding request/parser tests.
 
 ## Limitations and safety
 

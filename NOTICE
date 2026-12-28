@@ -21,6 +21,7 @@ Modifications in skyuse-win are released under the same Apache License 2.0:
 - Windows UI Automation layer (control IDs, click snapping, UIA-bound click-here).
 - Generic realtime no-progress guard and click2 first-click visual check.
 - Seed-Realtime native function calling, UIA target fast path and structured tool receipts.
+- Optional vision grounding fallback for UIA-invisible targets (OpenAI-compatible endpoint).
 - Additional tests and documentation under docs/.
 
 No API keys or credentials are included in this repository. Configure your own

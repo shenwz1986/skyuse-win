@@ -94,6 +94,11 @@ export function loadConfig(file, env = process.env) {
     realtimeFrameGate: opts.SKYDIVE_REALTIME_FRAME_GATE !== '0',
     realtimeHeartbeatMs: Math.max(500, Math.min(30000, Number(opts.SKYDIVE_REALTIME_HEARTBEAT_MS) || 1500)),
     realtimeRoi: opts.SKYDIVE_REALTIME_ROI?.trim() || '',
+    groundingUrl: opts.SKYDIVE_GROUNDING_URL?.trim() || '',
+    groundingModel: opts.SKYDIVE_GROUNDING_MODEL?.trim() || 'qwen3-vl-plus',
+    groundingKey: (opts.SKYDIVE_GROUNDING_API_KEY || opts.DASHSCOPE_API_KEY || '').trim(),
+    groundingEnabled: opts.SKYDIVE_GROUNDING !== '0',
+    groundingTimeoutMs: Math.max(1000, Math.min(20000, Number(opts.SKYDIVE_GROUNDING_TIMEOUT_MS) || 8000)),
   }
 }
 

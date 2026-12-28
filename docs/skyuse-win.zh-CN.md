@@ -160,6 +160,29 @@ Windows 以前只有 macOS AX 有“控件 ID”能力；本版本补上 **Windo
 - **测试**：`tools/check-incremental-ui.mjs` 新增实时 ROI 断言（中/英各跑一遍）：profile=realtime → regionBox 可见 → 按钮/默认标签/实时提示正确 → crop 后显示 `640 × 480`、Clear ROI 可见、notice 含 ROI 隐私提示 → apply 的 payload 为 `realtime:true, modelSlot:"realtime", desktop:true, autoApprove:true, region:{width:640,height:480}` → 重开设置仍显示 ROI → clear 后 apply 的 `region:null`。本地用 Edge 运行 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=... node tools/check-ui.mjs`：四个布局检查 + 中/英 incremental UI 检查全部通过。
 - **说明**：上面的 ROI 实测数据仍来自设置 `region: {x:676,y:415,width:706,height:449}`（与 `SKYDIVE_REALTIME_ROI=0.44,0.48,0.46,0.52` 等效）的安装版 live 测试；UI 只负责选择/下发同一 `region` 对象。
 
+### 1.13 UIA 找不到控件时的视觉 Grounding 兜底（DashScope `qwen3-vl-plus`）
+
+`ui_click(target="…")` 在 Windows UIA 控件树里找不到目标、且模型没给可用的 `x/y` 时，会调用一个可配置的 **OpenAI 兼容视觉 `/chat/completions`** 端点做定位兜底，再把返回点交给同一套 UIA 快路径/过期守卫/点击回执：
+
+- **配置**（`.env`，均不提交）：
+  ```dotenv
+  SKYDIVE_GROUNDING=1
+  SKYDIVE_GROUNDING_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+  SKYDIVE_GROUNDING_MODEL=qwen3-vl-plus
+  SKYDIVE_GROUNDING_API_KEY=<你的 DashScope Key>
+  SKYDIVE_GROUNDING_TIMEOUT_MS=8000
+  ```
+  也接受 `DASHSCOPE_API_KEY` 作为 Key；`SKYDIVE_GROUNDING=0` 或 URL 为空时关闭兜底。任何 OpenAI 兼容视觉端点（vLLM/SGLang/Ollama/自建）都可用，不绑定 DashScope。
+- **触发条件**：仅 `ui_click` 带 `target`、UIA 精确名/子串/角色匹配失败、且 `x`/`y` 不完整时。UIA 命中的点击和普通坐标点击不走 grounding；`ui_click2` 不触发。
+- **请求**：截取**当前 ROI 截图**（JPEG data URL，不含 key/全屏外内容）作为 `image_url`，文字要求模型只输出 `{"x":int,"y":int}`（0–1000，相对整张截图）；`temperature:0, max_tokens:80`。
+- **解析**：支持干净 JSON、markdown code fence、前后带说明、`[x,y]`、`{point:[x,y]}`、`{bbox:[x1,y1,x2,y2]}`（取中心），以及 `qwen3-vl-plus` 偶尔输出的缺 `"y"` 键写法 `{"x": 694, 738}`；坐标必须为 0–1000，否则报错。超时/HTTP 错误/无法解析都返回 `ok:false` 回执（`error` 同时写“未找到 UIA 控件…，grounding 也失败：…”），不发送点击，也不静默猜坐标。
+- **回执**：成功时 `uia:null`，新增 `grounded:{model,target,role,x,y,latency_ms}`；`x/y` 为最终点击坐标；`realtime.log` 记录 `grounding {ok, model, target, x, y, latency_ms}`（不记录截图/Key）。成功定位仍受 `screen_epoch` 过期检查约束。
+- **实测**（安装版 + 真实 Seed-Realtime Key + DashScope `qwen3-vl-plus`）：
+  - 合成 640×400 测试图（蓝色 Save 按钮中心约 `773,738`）：`qwen3-vl-plus` 返回 `{"x":775,"y":738}`，约 0.90s；`qwen3.5-omni-flash` 返回 `{"x":[773,745]}` 加 markdown，不优先采用。
+  - 外部 WPF 自绘 **Save** 卡片（Border+TextBlock，不是 UIA Button）：UIA 候选数 0 → 触发 grounding，`qwen3-vl-plus` 返回 `(694,738)`（ROI 坐标，对应屏幕 `1456,933`，落在 Save 卡片内），回执 `ok:true, grounded:{model:"qwen3-vl-plus",target:"Save",x:694,y:738,latency_ms:1770}`；WPF 日志 `grounding screen=1456,933`，`ui_done` 完成，总耗时 8.46s。
+  - 另修正：实时模式 `done` 不再用 `task.before === task.frame`（帧门控下它们是上传帧 hash，不是视觉证据）来拒绝完成；工具回执/过期/重复守卫负责验收，避免静态屏幕成功点击后误报“未观察到界面变化”。
+  - 新增 `tests/realtime-grounding.test.mjs` 6 项（请求构造、多种返回解析、错误/中止、缺 `y` 兼容）；全量测试 **806 项：803 通过、3 跳过、0 失败**。
+
 ## 2. 配置
 
 复制 `.env.example` 为 `.env`，按需填写。**不要提交 `.env`，不要把真实 Key 写进代码、README 或截图。**
@@ -195,7 +218,7 @@ npm start
 npm test
 ```
 
-- 全量单元测试：**798 项，795 通过、3 跳过、0 失败**（本机实测；含上游 v0.6.1 测试、实时动作解析测试、指针快捷测试，以及新增的 UIA 吸附/协议/超时测试、实时无效动作守卫/click2 首击测试、Seed-Realtime 原生工具映射/回执测试、帧代际过期判定测试、帧门控测试）
+- 全量单元测试：**806 项，803 通过、3 跳过、0 失败**（本机实测；含上游 v0.6.1 测试、实时动作解析测试、指针快捷测试，以及新增的 UIA 吸附/协议/超时测试、实时无效动作守卫/click2 首击测试、Seed-Realtime 原生工具映射/回执测试、帧代际过期判定测试、帧门控测试、grounding 请求/解析测试）
 - 桌面练习画布 E2E：`npm run test:desktop`（需要可用的 Electron 环境）
 - 实时模式设置页检查由本地开发脚本覆盖（未随仓库发布）
 

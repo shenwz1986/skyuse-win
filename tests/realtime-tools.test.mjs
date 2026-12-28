@@ -82,6 +82,19 @@ test('invalid ui_click still returns a harmless wait and an error receipt payloa
   assert.equal(receipt.screen_epoch, 'frame_7')
 })
 
+test('ui_click uses a grounding point when UIA did not resolve the target', () => {
+  const call = parseRealtimeToolCall({ callId: 'g1', name: 'ui_click', arguments: '{"target":"Save"}' })
+  const mapped = actionsForRealtimeTool(call, { target: null, groundedPoint: { x: 773, y: 738 } })
+  assert.equal(mapped.error, null)
+  assert.deepEqual(mapped.actions.map((a) => [a.name, a.x, a.y]), [['click', 773, 738]])
+  const missing = actionsForRealtimeTool(
+    parseRealtimeToolCall({ callId: 'g3', name: 'ui_click', arguments: '{"target":"Save"}' }),
+    { target: null, groundingError: 'HTTP 401: invalid key' },
+  )
+  assert.ok(missing.error)
+  assert.match(missing.error, /grounding 也失败：HTTP 401/)
+})
+
 test('ui_click2 maps to two clicks and a wait, carrying the first-click marker', () => {
   const call = parseRealtimeToolCall({
     callId: 'c5',
@@ -222,4 +235,23 @@ test('stale receipts carry error, decision_epoch and stale fields', () => {
   assert.equal(receipt.decision_epoch, 'frame_3')
   assert.equal(receipt.screen_epoch, 'frame_5')
   assert.match(receipt.error, /stale_screen/)
+})
+
+test('receipts include grounding metadata when UIA missed and grounding supplied the point', () => {
+  const grounded = { model: 'qwen3-vl-plus', target: 'Save', role: null, x: 773, y: 738, latency_ms: 901 }
+  const receipt = buildRealtimeToolReceipt({
+    tool: { callId: 'g9', name: 'ui_click' },
+    action: { name: 'click', x: 773, y: 738 },
+    target: null,
+    grounded,
+    changed: false,
+    screenEpoch: 'frame_5',
+    decisionEpoch: 'frame_2',
+    elapsedMs: 1020,
+  })
+  assert.equal(receipt.ok, true)
+  assert.equal(receipt.uia, null)
+  assert.deepEqual(receipt.grounded, grounded)
+  assert.equal(receipt.x, 773)
+  assert.equal(receipt.y, 738)
 })

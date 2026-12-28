@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { action, delay, isAxClick, isClickHereGoal, lowRiskClick, observedLabel, ocrTarget, pointerAction, realtimeClick2First, realtimeTool, toPoint } from '../src/actions.mjs'
 import { REALTIME_TOOLS, actionsForRealtimeTool, buildRealtimeToolReceipt, parseRealtimeToolCall, realtimeStaleDecision } from '../src/realtime-tools.mjs'
+import { groundTarget } from '../src/realtime-grounding.mjs'
 import { checkReplan, checkRisk, confirmListSelection, stepEvidence, decideSpeech, decisionReviewer, expectedEffect, riskReview, routeSpeech } from './dual-brain.mjs'
 import { buildDeciders, configureExecution, developmentDecisions } from './decision-provider.mjs'
 import { DuplexPreview } from './duplex-preview.mjs'
@@ -828,15 +829,64 @@ async function resolveUiaToolTarget(target, role, signal) {
   }
 }
 
+async function groundRealtimeClickTarget(call, signal) {
+  if (config.groundingEnabled === false) throw Error('grounding 已禁用（SKYDIVE_GROUNDING=0）')
+  if (!config.groundingUrl) throw Error('未配置 SKYDIVE_GROUNDING_URL')
+  const shot = await image(signal, true)
+  const res = await groundTarget({
+    url: config.groundingUrl,
+    model: config.groundingModel,
+    apiKey: config.groundingKey,
+    image: shot,
+    target: call.args.target,
+    role: call.args.role ?? null,
+    timeoutMs: config.groundingTimeoutMs,
+    signal,
+  })
+  const meta = {
+    model: res.model,
+    target: call.args.target,
+    role: call.args.role ?? null,
+    x: res.x,
+    y: res.y,
+    latency_ms: res.latencyMs,
+  }
+  realtimeLog('grounding', JSON.stringify({ ok: true, ...meta }))
+  return { point: { x: res.x, y: res.y }, meta }
+}
+
 async function mapRealtimeToolCalls(calls, signal) {
   const actions = []
   for (const raw of Array.isArray(calls) ? calls : []) {
     const call = parseRealtimeToolCall(raw)
     let target = null
+    let grounded = null
+    let groundedMeta = null
+    let groundingError = null
     if (call.name === 'ui_click' && !call.error && call.args?.target) {
       target = await resolveUiaToolTarget(call.args.target, call.args.role, signal).catch(() => null)
+      // UIA miss: fall back to the vision grounding endpoint only when the
+      // model did not provide a usable coordinate pair itself.
+      if (!target && (call.args.x == null || call.args.y == null)) {
+        try {
+          const result = await groundRealtimeClickTarget(call, signal)
+          grounded = result.point
+          groundedMeta = result.meta
+        } catch (error) {
+          groundingError = error?.message ?? String(error)
+          realtimeLog(
+            'grounding',
+            JSON.stringify({
+              ok: false,
+              target: call.args.target,
+              role: call.args.role ?? null,
+              error: groundingError.slice(0, 240),
+            }),
+          )
+        }
+      }
     }
-    const mapped = actionsForRealtimeTool(call, { target })
+    const mapped = actionsForRealtimeTool(call, { target, groundedPoint: grounded, groundingError })
     const base = {
       callId: call.callId,
       name: call.name,
@@ -844,6 +894,7 @@ async function mapRealtimeToolCalls(calls, signal) {
       ok: !mapped.error,
       error: mapped.error ?? null,
       target,
+      grounded: groundedMeta,
       kind: mapped.kind,
       compareAction: mapped.compareAction ?? null,
       screenEpoch: call.screenEpoch ?? null,
@@ -990,6 +1041,7 @@ async function finishRealtimeToolCall(
       screenEpoch: agent.lastFrameId ?? agent.frameNo ?? null,
       decisionEpoch: tool.screenEpoch ?? null,
       stale: stale || tool.stale === true,
+      grounded: tool.grounded ?? null,
       elapsedMs: performance.now() - (started ?? performance.now()),
     })
     realtimeLog('tool.receipt', JSON.stringify(receipt))

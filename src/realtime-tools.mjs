@@ -216,7 +216,10 @@ export function realtimeStaleDecision(tool, { currentEvidence = null, currentEpo
 // control (normalized rect + centre), if any. Invalid calls still return one
 // harmless wait action plus `error`, so the host can send an error receipt and
 // let the model correct itself instead of crashing the task.
-export function actionsForRealtimeTool(call, { target = null } = {}) {
+export function actionsForRealtimeTool(
+  call,
+  { target = null, groundedPoint = null, groundingError = null } = {},
+) {
   try {
     if (call?.error) throw Error(call.error)
     const name = String(call?.name ?? '')
@@ -230,9 +233,19 @@ export function actionsForRealtimeTool(call, { target = null } = {}) {
       if (target) {
         x = target.x
         y = target.y
+      } else if (
+        groundedPoint &&
+        Number.isFinite(Number(groundedPoint.x)) &&
+        Number.isFinite(Number(groundedPoint.y))
+      ) {
+        x = coordinate(groundedPoint.x)
+        y = coordinate(groundedPoint.y)
+        if (x == null || y == null) throw Error('grounding 坐标无效')
       } else {
-        if (typeof args.target === 'string' && args.target.trim() && args.x == null && args.y == null)
-          throw Error('未找到 UIA 控件“' + args.target.trim() + '”；请核对名称，或提供 x/y 坐标')
+        if (typeof args.target === 'string' && args.target.trim() && args.x == null && args.y == null) {
+          const reason = groundingError ? '，grounding 也失败：' + groundingError : '；请核对名称，或提供 x/y 坐标'
+          throw Error('未找到 UIA 控件“' + args.target.trim() + '”' + reason)
+        }
         ;({ x, y } = requirePoint(args))
       }
       const actionName = button === 'right' ? 'rightClick' : count === 2 ? 'doubleClick' : 'click'
@@ -316,6 +329,7 @@ export function buildRealtimeToolReceipt({
   screenEpoch = null,
   decisionEpoch = null,
   stale = false,
+  grounded = null,
   elapsedMs = 0,
 }) {
   const ok = !error
@@ -344,6 +358,7 @@ export function buildRealtimeToolReceipt({
   }
   if (decisionEpoch != null) receipt.decision_epoch = decisionEpoch
   if (stale) receipt.stale = true
+  if (grounded) receipt.grounded = grounded
   if (!ok) receipt.error = String(error)
   return receipt
 }
