@@ -9,6 +9,7 @@ import { ink } from './ink.mjs'
 import { anchors, bounds, canvasControls, perform, setupLab, cancelLab } from './lab.mjs'
 import { createLaunch, preferredAutoOrdinary, preferredBrain, preferredTaskReview, dualDisclosure, axDisclosure, axSlotSupported } from './launch.mjs'
 import { openMic, endMic, listMicrophones } from './media.mjs'
+import { formatGroundingStats } from '../src/realtime-grounding.mjs'
 
 const $ = (id) => document.getElementById(id)
 const field = $('prompt')
@@ -448,6 +449,8 @@ function notice() {
         : en
           ? 'Off: UIA misses return an error receipt without sending a screenshot.'
           : '已关闭：UIA 找不到 target 时直接返回错误回执，不发送截图。'
+  $('groundingStats').hidden = !realtimeProfile
+  if (realtimeProfile) $('groundingStats').textContent = formatGroundingStats(groundingInfo.stats, en)
   $('preferences').hidden = mode === 'local'
   $('verifyGoalBox').hidden = !native || !model?.textOnly || !caps.goalVerifier || $('guide').checked
   incrementalOptions(model, desktop)
@@ -705,6 +708,15 @@ function showSettings(desktop = cfg.desktop) {
   region = cfg.region ?? null
   $('grounding').checked =
     !!caps?.grounding?.configured && !caps?.grounding?.envDisabled && cfg.grounding !== false
+  if (caps?.grounding) {
+    call('groundingStats')
+      .then((stats) => {
+        if (!stats || !caps?.grounding) return
+        caps.grounding.stats = stats
+        if (settingsOpen && $('profile').value === 'realtime') notice()
+      })
+      .catch(() => {})
+  }
   $('mode').value = modeChoice(cfg)
   const profile = visionProfile($('mode').value)
   const vision = !!profile && !profile.textOnly

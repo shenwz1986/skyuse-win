@@ -7,6 +7,78 @@
 export const DEFAULT_GROUNDING_MODEL = 'qwen3-vl-plus'
 export const DEFAULT_GROUNDING_TIMEOUT_MS = 8000
 
+export function createGroundingStats() {
+  return { attempts: 0, succeeded: 0, failed: 0, skipped: 0, totalLatencyMs: 0, last: null }
+}
+
+// Record one UIA-miss outcome. `skipped` means grounding was off/unconfigured
+// and no endpoint call was made; it is counted separately and does not lower
+// the success rate of actual grounding attempts.
+export function recordGrounding(stats, outcome = {}) {
+  if (!stats || typeof stats !== 'object') return stats
+  if (outcome.skipped) {
+    stats.skipped = (stats.skipped ?? 0) + 1
+    return stats
+  }
+  const ok = outcome.ok === true
+  const latencyMs = Math.max(0, Math.round(Number(outcome.latencyMs ?? outcome.latency_ms ?? 0) || 0))
+  stats.attempts = (stats.attempts ?? 0) + 1
+  if (ok) stats.succeeded = (stats.succeeded ?? 0) + 1
+  else stats.failed = (stats.failed ?? 0) + 1
+  stats.totalLatencyMs = (stats.totalLatencyMs ?? 0) + latencyMs
+  stats.last = {
+    ok,
+    target: outcome.target ?? null,
+    role: outcome.role ?? null,
+    model: outcome.model ?? null,
+    x: ok ? (outcome.x ?? null) : null,
+    y: ok ? (outcome.y ?? null) : null,
+    latencyMs,
+    error: ok ? null : String(outcome.error ?? 'grounding failed').slice(0, 200),
+    at: new Date(outcome.at ?? Date.now()).toISOString(),
+  }
+  return stats
+}
+
+export function formatGroundingStats(stats, english = false) {
+  const attempts = Number(stats?.attempts) || 0
+  const succeeded = Number(stats?.succeeded) || 0
+  const failed = Number(stats?.failed) || 0
+  const skipped = Number(stats?.skipped) || 0
+  const total = Number(stats?.totalLatencyMs) || 0
+  const last = stats?.last ?? null
+  if (!attempts && !skipped) {
+    return english ? 'No grounding attempts yet this run.' : '本次运行尚无 grounding 记录。'
+  }
+  const lines = []
+  if (!attempts) {
+    lines.push(
+      english
+        ? `No grounding attempts yet this run (skipped ${skipped} UIA misses because it is off/unconfigured).`
+        : `本次运行尚无 grounding 尝试（已跳过 ${skipped} 次 UIA 未命中：grounding 关闭或未配置）。`,
+    )
+  } else {
+    const rate = Math.round((succeeded / attempts) * 100)
+    const avg = Math.round(total / attempts)
+    lines.push(
+      english
+        ? `This run: ${succeeded}/${attempts} successful (${rate}%), avg ${avg} ms${failed ? `, failed ${failed}` : ''}${skipped ? `, skipped ${skipped}` : ''}.`
+        : `本次运行：成功 ${succeeded}/${attempts}（${rate}%），平均 ${avg} ms${failed ? `，失败 ${failed}` : ''}${skipped ? `，跳过 ${skipped}` : ''}。`,
+    )
+  }
+  if (last) {
+    const result = last.ok
+      ? english
+        ? `success · ${last.latencyMs} ms · ${last.target} → (${last.x}, ${last.y})`
+        : `成功 · ${last.latencyMs} ms · ${last.target} → (${last.x}, ${last.y})`
+      : english
+        ? `failed · ${last.latencyMs} ms · ${last.target}${last.error ? ' · ' + last.error : ''}`
+        : `失败 · ${last.latencyMs} ms · ${last.target}${last.error ? ' · ' + last.error : ''}`
+    lines.push((english ? 'Last: ' : '最近：') + result)
+  }
+  return lines.join(english ? ' ' : ' ')
+}
+
 export function buildGroundingRequest({ model = DEFAULT_GROUNDING_MODEL, image, target, role = null } = {}) {
   if (typeof image !== 'string' || !image) throw Error('grounding 缺少截图')
   if (typeof target !== 'string' || !target.trim()) throw Error('grounding 缺少目标描述')

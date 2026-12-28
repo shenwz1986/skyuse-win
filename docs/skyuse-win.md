@@ -110,7 +110,7 @@ The realtime frame loop no longer blindly uploads every 2 FPS screenshot:
 - **Measured** (installed app, real Seed-Realtime key, external WPF test window, tools mode):
   - Full screen: **4 uploads** (2 warm-up + 2 heartbeat), 3 skips, ≈86–87 KB/frame; both UIA clicks hit, `ui_done` completed, total 8.60 s; no false stale rejection.
   - ROI=`0.44,0.48,0.46,0.52`: 5 uploads (including one `changed`), 2 skips, ≈**18 KB/frame (≈−79%)**; both UIA clicks still hit the physical buttons (`screen=1084,701` / `wpf second`); receipt coordinates become ROI-normalised (e.g. `ui_click` x=271,y=325; UIA control x=441,y=414,w=340,h=178), and the crop makes the button focus change show up as `changed:true, relevant:true`; total 6.89 s (single sample; model latency varies).
-  - New `tests/realtime-frames.test.mjs` (4 tests) covers warm-up, relevant-only trigger, heartbeat and fail-open; full suite **807 tests: 804 pass, 3 skip, 0 fail**.
+  - New `tests/realtime-frames.test.mjs` (4 tests) covers warm-up, relevant-only trigger, heartbeat and fail-open; full suite **808 tests: 805 pass, 3 skip, 0 fail**.
 
 ## Realtime ROI picker in Settings and updated realtime copy
 
@@ -141,7 +141,7 @@ When `ui_click(target="…")` finds no Windows UIA control and the model did not
   - synthetic 640×400 image with a blue Save button centred at ≈`(773,738)`: `qwen3-vl-plus` returned `{"x":775,"y":738}` in ≈0.90 s; `qwen3.5-omni-flash` returned `{"x":[773,745]}` plus markdown, so it is not preferred.
   - external WPF custom-drawn **Save** card (Border+TextBlock, not a UIA Button): UIA candidates 0 → grounding, `qwen3-vl-plus` returned `(694,738)` (ROI coordinates → screen `1456,933`, inside the Save card); receipt `ok:true, grounded:{model:"qwen3-vl-plus",target:"Save",x:694,y:738,latency_ms:1770}`; WPF log `grounding screen=1456,933`; `ui_done` completed; total 8.46 s.
   - Also fixed: realtime `done` no longer rejects completion because `task.before === task.frame` (under frame gating these are uploaded-frame hashes, not visual evidence); tool receipts/stale/repeat guards handle validation, avoiding a false "no visible change" after a successful static-screen click.
-  - New `tests/realtime-grounding.test.mjs` (6 tests: request shape, reply parsing, errors/abort, missing-`y` tolerance); full suite **807 tests: 804 pass, 3 skip, 0 fail**.
+  - New `tests/realtime-grounding.test.mjs` (6 tests: request shape, reply parsing, errors/abort, missing-`y` tolerance); full suite **808 tests: 805 pass, 3 skip, 0 fail**.
 
 ## Grounding toggle and status in Settings
 
@@ -158,7 +158,17 @@ Realtime mode now has a **"Use vision grounding when UIA misses a target"** chec
 - **Measured** (installed app, real Seed-Realtime key, WPF custom-drawn Save card):
   - ON (default): UIA 0 candidates → grounding `qwen3-vl-plus` returned `(698,737)` (1242 ms) → clicked screen `1460,931` inside the Save card → `ui_done`, 7.91 s.
   - OFF (`configure` with `grounding:false`): no grounding request; log `grounding {ok:false,error:"grounding 已在本次会话关闭"}`; after the error receipt the model supplied coordinates `(690,730)` → clicked `1453,928` → still completed in 6.88 s (toggle only disables the cloud fallback, not explicit coordinates).
-- **Tests**: new grounding-settings test in `tests/native-route.test.mjs` (default on, `grounding:false`, no URL, `SKYDIVE_GROUNDING=0`); `tools/check-incremental-ui.mjs` extended: groundingBox visible, checked by default, status shows `qwen3-vl-plus @ dashscope...`, notice ON, apply `grounding:true`; reopen → uncheck → note/notice OFF → apply `grounding:false`. Local `node tools/check-ui.mjs` (Edge) passed; full unit suite **807 tests: 804 pass, 3 skip, 0 fail**.
+- **Tests**: new grounding-settings test in `tests/native-route.test.mjs` (default on, `grounding:false`, no URL, `SKYDIVE_GROUNDING=0`); `tools/check-incremental-ui.mjs` extended: groundingBox visible, checked by default, status shows `qwen3-vl-plus @ dashscope...`, notice ON, apply `grounding:true`; reopen → uncheck → note/notice OFF → apply `grounding:false`. Local `node tools/check-ui.mjs` (Edge) passed; full unit suite **808 tests: 805 pass, 3 skip, 0 fail**.
+
+## Grounding last-result and success-rate status
+
+The realtime Settings grounding section now includes a runtime status line (`groundingStats`) showing this run's grounding attempts and the latest latency/result:
+
+- **Stats** (in-memory in the main process, reset on app restart): `attempts / succeeded / failed / skipped / totalLatencyMs / last`. `last = {ok,target,role,model,x,y,latencyMs,error,at}`. Only an actual grounding request increments `attempts` and affects success rate/avg latency; UIA misses skipped because grounding is off/unconfigured increment `skipped` and are not failures.
+- **Format**: e.g. `本次运行：成功 1/1（100%），平均 1217 ms。 最近：成功 · 1217 ms · Save → (694, 738)`; a failure last line looks like `最近：失败 · 8000 ms · Login · grounding 超时（8000ms）`; no attempts shows `本次运行尚无 grounding 记录。`; skipped-only shows the skipped count. English equivalents are provided.
+- **Data path**: `capabilities().grounding.stats` and the `groundingStats` IPC return the stats; opening Settings fetches the latest (`showSettings` → `call('groundingStats')`) and refreshes the line. `groundingNote` keeps the on/off + endpoint description; `groundingStats` is a separate line, both visible only in realtime mode.
+- **Measured** (installed app, real Seed-Realtime key, WPF custom-drawn Save card): opening Settings showed `本次运行：成功 1/1（100%），平均 1217 ms。 最近：成功 · 1217 ms · Save → (694, 738)`; log `grounding {ok:true,model:"qwen3-vl-plus",target:"Save",x:694,y:738,latency_ms:1217}`; clicked `grounding screen=1456,933`; `ui_done` completed in 7.92 s.
+- **Tests**: new stats record/format tests in `tests/realtime-grounding.test.mjs` (success/failure/skip/avg/last); `tools/check-incremental-ui.mjs` mocks `groundingStats` as `1/2 (50%), 1242 ms, Save` and asserts the Settings line shows `1/2`, `50%`, `1242` and `Save`; `tools/demo.mjs` dev-server allowlist now includes `realtime-grounding` (the UI imports the formatter from src). Local Edge `check-ui` passed; full unit suite **808 tests: 805 pass, 3 skip, 0 fail**.
 
 ## Measured performance (Windows 10, 1920×1080, 125% scaling)
 
@@ -177,7 +187,7 @@ Realtime mode now has a **"Use vision grounding when UIA misses a target"** chec
 npm test
 ```
 
-807 tests: 804 pass, 3 skip, 0 fail on the development machine. The suite includes upstream v0.6.1 tests, realtime action parsing (`click2`), realtime/auto configuration tests, pointer-shortcut tests, and new UIA snapping/protocol/timeout tests and realtime no-progress/click2 guard tests and native tool mapping/receipt tests and stale-frame decision tests, frame-gate tests and grounding request/parser tests and grounding settings tests.
+808 tests: 805 pass, 3 skip, 0 fail on the development machine. The suite includes upstream v0.6.1 tests, realtime action parsing (`click2`), realtime/auto configuration tests, pointer-shortcut tests, and new UIA snapping/protocol/timeout tests and realtime no-progress/click2 guard tests and native tool mapping/receipt tests and stale-frame decision tests, frame-gate tests and grounding request/parser tests and grounding settings tests and grounding stats/formatting tests.
 
 ## Limitations and safety
 

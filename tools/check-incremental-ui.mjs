@@ -185,6 +185,25 @@ export async function checkIncrementalUI(browser, origin, lang) {
         if (op === 'mic' && data) return 16000
         if (op === 'mic') window.receive('endMic')
         if (op === 'selectRegion') return { width: 640, height: 480 }
+        if (op === 'groundingStats')
+          return {
+            attempts: 2,
+            succeeded: 1,
+            failed: 1,
+            skipped: 0,
+            totalLatencyMs: 2500,
+            last: {
+              ok: true,
+              target: 'Save',
+              role: null,
+              model: 'qwen3-vl-plus',
+              x: 698,
+              y: 737,
+              latencyMs: 1242,
+              error: null,
+              at: '2026-12-28T15:00:00.000Z',
+            },
+          }
       },
     }
   }, doctorReport)
@@ -972,6 +991,12 @@ export async function checkIncrementalUI(browser, origin, lang) {
     await $('notice').innerText(),
     lang === 'en' ? /Grounding fallback is ON/ : /Grounding 兜底已开启/,
   )
+  await page.waitForFunction(() => document.querySelector('#groundingStats').textContent.includes('1242'))
+  const statsText = await $('groundingStats').innerText()
+  assert.match(statsText, /1\/2/)
+  assert.match(statsText, /50%/)
+  assert.match(statsText, /1242/)
+  assert.match(statsText, /Save/)
   await $('apply').click()
   const roiApplied = await page.evaluate(() => window.applied)
   assert.equal(roiApplied.realtime, true)

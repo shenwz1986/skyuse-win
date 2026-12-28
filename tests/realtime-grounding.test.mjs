@@ -3,8 +3,11 @@ import assert from 'node:assert/strict'
 import {
   DEFAULT_GROUNDING_MODEL,
   buildGroundingRequest,
+  createGroundingStats,
+  formatGroundingStats,
   groundTarget,
   parseGroundingPoint,
+  recordGrounding,
 } from '../src/realtime-grounding.mjs'
 
 const IMAGE = 'data:image/jpeg;base64,AAAA'
@@ -136,4 +139,39 @@ test('groundTarget respects an external abort signal', async () => {
   })
   controller.abort(Error('cancelled'))
   await assert.rejects(pending, /cancelled/)
+})
+
+test('grounding stats record success/failure/skips and format current-run latency + last result', () => {
+  const stats = createGroundingStats()
+  assert.match(formatGroundingStats(stats, false), /尚无 grounding 记录/)
+  assert.match(formatGroundingStats(stats, true), /No grounding attempts yet/)
+
+  recordGrounding(stats, { skipped: true, target: 'Save' })
+  assert.equal(stats.attempts, 0)
+  assert.equal(stats.skipped, 1)
+  assert.match(formatGroundingStats(stats, false), /跳过 1 次/)
+
+  recordGrounding(stats, { ok: true, target: 'Save', model: 'qwen3-vl-plus', x: 698, y: 737, latencyMs: 1242 })
+  recordGrounding(stats, { ok: false, target: 'Login', error: 'grounding 超时（8000ms）', latencyMs: 8000 })
+  assert.equal(stats.attempts, 2)
+  assert.equal(stats.succeeded, 1)
+  assert.equal(stats.failed, 1)
+  assert.equal(stats.totalLatencyMs, 9242)
+  assert.equal(stats.last.ok, false)
+  assert.equal(stats.last.target, 'Login')
+  assert.match(stats.last.error, /超时/)
+  const zh = formatGroundingStats(stats, false)
+  assert.match(zh, /成功 1\/2（50%）/)
+  assert.match(zh, /平均 4621 ms/)
+  assert.match(zh, /跳过 1/)
+  assert.match(zh, /最近：失败 · 8000 ms · Login · grounding 超时/)
+  const en = formatGroundingStats(stats, true)
+  assert.match(en, /1\/2 successful \(50%\)/)
+  assert.match(en, /Last: failed · 8000 ms · Login/)
+
+  recordGrounding(stats, { ok: true, target: 'Save', x: 1, y: 2, latencyMs: 99 })
+  const last = formatGroundingStats(stats, true)
+  assert.match(last, /3\/3|2\/3 successful/)
+  assert.match(last, /Last: success · 99 ms · Save → \(1, 2\)/)
+  assert.equal(stats.last.error, null)
 })

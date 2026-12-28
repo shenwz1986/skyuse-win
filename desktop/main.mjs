@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { action, delay, isAxClick, isClickHereGoal, lowRiskClick, observedLabel, ocrTarget, pointerAction, realtimeClick2First, realtimeTool, toPoint } from '../src/actions.mjs'
 import { REALTIME_TOOLS, actionsForRealtimeTool, buildRealtimeToolReceipt, parseRealtimeToolCall, realtimeStaleDecision } from '../src/realtime-tools.mjs'
-import { groundTarget } from '../src/realtime-grounding.mjs'
+import { createGroundingStats, groundTarget, recordGrounding } from '../src/realtime-grounding.mjs'
 import { checkReplan, checkRisk, confirmListSelection, stepEvidence, decideSpeech, decisionReviewer, expectedEffect, riskReview, routeSpeech } from './dual-brain.mjs'
 import { buildDeciders, configureExecution, developmentDecisions } from './decision-provider.mjs'
 import { DuplexPreview } from './duplex-preview.mjs'
@@ -535,6 +535,7 @@ async function planNativeDual(task, scene, native, signal, retried = false) {
 
 const realtimeAgents = new Map()
 const realtimeGuards = new Map()
+const groundingStats = createGroundingStats()
 
 function realtimeLog(kind, detail = '') {
   try {
@@ -878,6 +879,11 @@ async function mapRealtimeToolCalls(calls, signal) {
       // model did not provide a usable coordinate pair itself.
       if (!target && (call.args.x == null || call.args.y == null)) {
         if (!realtimeGroundingAvailable()) {
+          recordGrounding(groundingStats, {
+            skipped: true,
+            target: call.args.target,
+            role: call.args.role ?? null,
+          })
           groundingError =
             config.groundingEnabled === false
               ? 'grounding 已在配置中禁用（SKYDIVE_GROUNDING=0）'
@@ -894,12 +900,30 @@ async function mapRealtimeToolCalls(calls, signal) {
             }),
           )
         } else {
+          const groundingStarted = Date.now()
           try {
             const result = await groundRealtimeClickTarget(call, signal)
             grounded = result.point
             groundedMeta = result.meta
+            recordGrounding(groundingStats, {
+              ok: true,
+              target: call.args.target,
+              role: call.args.role ?? null,
+              model: groundedMeta.model,
+              x: groundedMeta.x,
+              y: groundedMeta.y,
+              latencyMs: groundedMeta.latency_ms,
+            })
           } catch (error) {
             groundingError = error?.message ?? String(error)
+            recordGrounding(groundingStats, {
+              ok: false,
+              target: call.args.target,
+              role: call.args.role ?? null,
+              model: config.groundingModel,
+              latencyMs: Date.now() - groundingStarted,
+              error: groundingError,
+            })
             realtimeLog(
               'grounding',
               JSON.stringify({
@@ -2188,6 +2212,7 @@ function capabilities() {
           return ''
         }
       })(),
+      stats: groundingStats,
     },
   }
 }
@@ -2313,6 +2338,8 @@ function register() {
             }
           }
           return capabilities()
+        case 'groundingStats':
+          return groundingStats
         case 'selectRegion':
           return await chooseRegion(data)
         case 'layout':
