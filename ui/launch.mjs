@@ -54,7 +54,7 @@ export function axDisclosure(caps, { modelName, endpoint, area }) {
 
 // Keep setup separate from the active desktop. Editing the draft, unlocking
 // a key and installing speech must never open a mic or start screen sharing.
-export function createLaunch({ call, connected, settings, practice, micDevice }) {
+export function createLaunch({ call, connected, settings, practice, micDevice, enterRealtime }) {
   let caps,
     brain,
     provider,
@@ -156,6 +156,22 @@ export function createLaunch({ call, connected, settings, practice, micDevice })
   $('launchBack').onclick = () => show(true)
   $('welcomeVoice').onclick = () => step('voice')
   $('welcomeDesktop').onclick = $('voiceDesktop').onclick = () => step('desktop')
+  const startRealtime = async () => {
+    if (busy) return
+    busy = true
+    $('launchError').hidden = true
+    update()
+    try {
+      await enterRealtime?.()
+    } catch (e) {
+      $('launchError').textContent = connectionMessage(e.message)
+      $('launchError').hidden = false
+    } finally {
+      busy = false
+      update()
+    }
+  }
+  $('welcomeRealtime').onclick = $('launchRealtimeCompact').onclick = startRealtime
 
   const draft = () => ({
     provider, token: $('launchKey').value.trim(),
@@ -288,6 +304,8 @@ export function createLaunch({ call, connected, settings, practice, micDevice })
       'launchSettings',
       'launchPractice',
       'launchBack',
+      'welcomeRealtime',
+      'launchRealtimeCompact',
       'quickCommand',
       'language',
     ])

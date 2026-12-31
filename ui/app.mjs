@@ -1229,6 +1229,33 @@ if (native) {
         }
       }
     },
+    async enterRealtime() {
+      const groundingReady = !!caps?.grounding?.configured && !caps?.grounding?.envDisabled
+      await call('configure', {
+        region,
+        grounding: groundingReady && cfg.grounding !== false,
+        localOcr: false,
+        quick: true,
+        desktop: true,
+        mode: 'vision',
+        modelSlot: 'realtime',
+        brain: 'single',
+        speed: 'fast',
+        instructions: '',
+        guide: false,
+        fastClicks: false,
+        autoApprove: true,
+        realtime: true,
+        taskReview: false,
+        autoOrdinary: false,
+        axTree: false,
+        continuous: false,
+        prelocate: false,
+        countdown: false,
+        verifyGoal: false,
+        incremental: false,
+      })
+    },
     practice(demo) {
       // The first local command can arrive before ResizeObserver delivers the new layout.
       const points = anchors()

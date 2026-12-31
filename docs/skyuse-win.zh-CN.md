@@ -255,6 +255,17 @@ Windows 以前只有 macOS AX 有“控件 ID”能力；本版本补上 **Windo
 - **保留的兼容/上游署名**：`NOTICE`、`LICENSE` 与文档中的 Open Skydive 上游署名；语音缓存 `~/.cache/open-skydive`（避免重新下载离线语音包）；`SKYDIVE_*` 环境变量；历史 Release 资产名 `Open-Skydive-*` 与 updater/打包脚本中的上游兼容路径（本轮未重新打 Windows 安装包，未整包重命名打包流水线）。
 - **测试**：更名后全量单测仍 **815 项：812 通过、3 跳过、0 失败**；`check-ui`（Edge）全过（因本机后台负载较高，把 UI 测试的默认超时从 5s 提到 15s、等待从 4s 提到 10s，未改断言）。
 
+### 1.20 启动时默认显示「进入实时模式」入口
+
+启动页和紧凑待机页都默认显示 **进入实时模式** 选项，不再需要先找设置或先配置普通视觉模型：
+
+- **欢迎页（无已保存的视觉连接）**：`进入实时模式` 卡片排在最前（在「一键体验」上方）；点一下以默认实时设置直接进入（`desktop:true, modelSlot:"realtime", realtime:true, autoApprove:true, brain:"single", guide:false, taskReview:false, countdown:false`），沿用当前 ROI（启动时 null → 走 `SKYDIVE_REALTIME_ROI` 环境变量回退）、已配置则开启 Grounding。
+- **紧凑待机页（已有保存的视觉连接时）**：在已配置模型下方显示同一入口（`#launchRealtimeCompact`，`.standby` 下可见）；点一下同样直接进入实时模式，不必先配置或使用视觉模型。
+- 成功后 launch 自动收起，顶栏模型显示 **豆包 Seed-Realtime**；若 `.env` 未配置 `SKYDIVE_REALTIME_API_KEY`，会在启动页显示错误（沿用 `connectionMessage`），不会静默失败。
+- UI 中英文翻译已补（`Enter realtime mode` / `Doubao Seed-Realtime screen stream · ordinary actions auto-run, high-risk actions need confirmation`）；高风险实时动作仍走 1.16 的硬安全确认。
+- **测试**：`tools/check-incremental-ui.mjs` 新增两段（中/英各一遍）：① 欢迎页 `#welcomeRealtime` 可见、点击后 payload 为 realtime 且 launch 隐藏；② `&standby` 紧凑页 `#launchRealtimeCompact` 可见、点击后同样进入实时模式。本地 Edge `check-ui` 全过。
+- **实机验证**（安装版真实 profile）：保存的视觉连接 → 启动为 compact standby，`#launchRealtimeCompact` 可见；点击后 `body.desktop` / 模型 `豆包 Seed-Realtime`。全新 profile → 启动为 welcome，`#welcomeRealtime` 可见；点击后同样进入实时模式。截图存 `D:\skydive\tools\play5\realtime-entry-{compact-saved,welcome-fresh}-before.png`。
+
 ## 2. 配置
 
 复制 `.env.example` 为 `.env`，按需填写。**不要提交 `.env`，不要把真实 Key 写进代码、README 或截图。**

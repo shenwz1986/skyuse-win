@@ -962,6 +962,37 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.deepEqual(await page.evaluate(() => window.micOpens.at(-1)), { rate: 16000, deviceId: '' })
   await emit('endMic')
 
+  // Startup realtime entry: visible by default on welcome and on the compact
+  // standby screen when a vision connection is already saved. One click
+  // configures realtime mode with its safe defaults (ROI/grounding preserved).
+  await page.goto(url)
+  await page.waitForSelector('body[data-ready=yes]')
+  assert(await $('welcomeRealtime').isVisible())
+  assert.equal(await $('launch').isVisible(), true)
+  assert.match(await $('welcomeRealtime').innerText(), lang === 'en' ? /Enter realtime mode/ : /进入实时模式/)
+  await $('welcomeRealtime').click()
+  await page.waitForFunction(() => window.applied?.realtime === true)
+  const rtWelcome = await page.evaluate(() => window.applied)
+  assert.equal(rtWelcome.modelSlot, 'realtime')
+  assert.equal(rtWelcome.desktop, true)
+  assert.equal(rtWelcome.autoApprove, true)
+  assert.equal(rtWelcome.grounding, true)
+  assert.equal(rtWelcome.region, null)
+  assert.equal(rtWelcome.guide, false)
+  assert.equal(rtWelcome.taskReview, false)
+  await page.waitForFunction(() => document.querySelector('#launch').hidden)
+  await page.goto(url + '&standby')
+  await page.waitForSelector('body[data-ready=yes]')
+  assert(await $('launchRealtimeCompact').isVisible())
+  assert(await $('welcome').isHidden())
+  await $('launchRealtimeCompact').click()
+  await page.waitForFunction(() => window.applied?.realtime === true)
+  const rtStandby = await page.evaluate(() => window.applied)
+  assert.equal(rtStandby.modelSlot, 'realtime')
+  assert.equal(rtStandby.desktop, true)
+  assert.equal(rtStandby.autoApprove, true)
+  await page.waitForFunction(() => document.querySelector('#launch').hidden)
+
   // Realtime ROI: the profile-specific picker, crop label, apply payload and clear path.
   await page.goto(url)
   await openPractice(page)

@@ -215,6 +215,17 @@ The user-facing **Open Skydive** name is now **skyuse** (lowercase), applied to 
 - **Kept for compatibility/attribution**: upstream Open Skydive attribution in NOTICE/LICENSE/docs; voice cache `~/.cache/open-skydive` (avoids re-downloading the speech pack); `SKYDIVE_*` env vars; historical `Open-Skydive-*` release asset names and updater/packaging upstream-compatible paths (no new Windows installer was built this round and the packaging pipeline was not wholesale renamed).
 - **Tests**: after rename, unit suite still **815 tests: 812 pass, 3 skipped, 0 failed**; `check-ui` (Edge) passed (UI test default timeout raised 5s→15s and wait 4s→10s only because this machine was under heavy background load; assertions unchanged).
 
+## Default “Enter realtime mode” entry on startup
+
+Both the welcome screen and the compact standby screen now show **进入实时模式 / Enter realtime mode** by default, without opening Settings or configuring a normal vision model first:
+
+- **Welcome (no saved vision connection)**: the `进入实时模式` card is first (above “一键体验”). One click enters with realtime defaults (`desktop:true, modelSlot:"realtime", realtime:true, autoApprove:true, brain:"single", guide:false, taskReview:false, countdown:false`), keeping the current ROI (null at startup → `SKYDIVE_REALTIME_ROI` env fallback) and Grounding when configured.
+- **Compact standby (a saved vision connection exists)**: the same entry (`#launchRealtimeCompact`) appears under the configured model in `.standby`; one click enters realtime mode without needing the vision model.
+- On success the launch screen closes and the top bar shows **豆包 Seed-Realtime**; if `SKYDIVE_REALTIME_API_KEY` is missing in `.env`, the launch screen shows the usual error (via `connectionMessage`) instead of failing silently.
+- Both Chinese/English labels are translated; high-risk realtime actions still go through the 1.16 hard confirmation floor.
+- **Tests**: `tools/check-incremental-ui.mjs` adds two blocks (zh + en): ① welcome `#welcomeRealtime` visible; click sends a realtime payload and hides launch; ② `&standby` compact `#launchRealtimeCompact` visible; click enters realtime too. Local Edge `check-ui` passed.
+- **Real installed verification**: saved real profile → compact standby with `#launchRealtimeCompact` visible; click → `body.desktop` + model `豆包 Seed-Realtime`. Fresh profile → welcome with `#welcomeRealtime` visible; click → realtime too. Screenshots in `D:\skydive\tools\play5\realtime-entry-{compact-saved,welcome-fresh}-before.png`.
+
 ## Measured performance (Windows 10, 1920×1080, 125% scaling)
 
 | Metric | Result |

@@ -38,6 +38,9 @@
       <section id="welcome">
         <h1 id="launchTitle">欢迎使用<br>skyuse</h1>
         <p class="lead">说一句话，或输入一条指令，让电脑跟上你的想法。</p>
+        <button id="welcomeRealtime" class="launchPath realtimeEntry" aria-describedby="realtimeEntryHint">
+          <i data-icon="display"></i><span><b>进入实时模式</b><small id="realtimeEntryHint">豆包 Seed-Realtime 屏幕流 · 普通操作自动执行，高风险操作仍需确认</small></span><i data-icon="next"></i>
+        </button>
         <button id="launchDemo" class="solid" aria-describedby="launchPracticeHint"><i data-icon="play"></i>一键体验</button>
         <p id="launchPracticeHint">试着换配色、改标题、圈出收藏。无需密钥或桌面权限。</p>
         <button id="welcomeVoice" class="launchPath"><i data-icon="mic"></i><span><b>设置语音</b><small>下载离线语音包，测试麦克风</small></span><i data-icon="next"></i></button>
@@ -87,6 +90,9 @@
           <span id="launchReady">已配置</span>
           <button id="launchUnlock" hidden>解锁已保存的连接</button>
         </div>
+        <button id="launchRealtimeCompact" class="launchPath" aria-describedby="realtimeEntryHint">
+          <i data-icon="display"></i><span><b>进入实时模式</b><small>豆包 Seed-Realtime 屏幕流 · 普通操作自动执行，高风险操作仍需确认</small></span><i data-icon="next"></i>
+        </button>
         <div id="launchPermissions" class="launchNote"></div>
         <label id="launchGuideRow" class="launchCheck"><input type="checkbox" id="launchGuide" autocomplete="off">只标注，不操作</label>
         <details id="launchOptions">

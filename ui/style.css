@@ -1438,6 +1438,41 @@ body:not(.desktop) #status {
   background: #def6ee;
   color: #05765c;
 }
+.realtimeEntry {
+  border: 1px solid #b9d3ff;
+  background: #f2f7ff;
+  border-radius: 12px;
+  padding: 12px 10px;
+  margin: 0 0 14px;
+}
+#welcomeRealtime i:first-child {
+  background: var(--blue);
+  color: #fff;
+}
+#launchRealtimeCompact {
+  display: none;
+}
+.standby #launchRealtimeCompact {
+  display: flex;
+  margin: 4px 0 2px;
+  padding: 9px 4px;
+  border-top: 1px solid var(--line);
+  gap: 10px;
+}
+.standby #launchRealtimeCompact i:first-child {
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+  border-radius: 10px;
+  background: var(--blue);
+  color: #fff;
+}
+.standby #launchRealtimeCompact small {
+  display: none;
+}
+.standby #launchRealtimeCompact b {
+  font-size: 15px;
+}
 .launchPath:hover i:last-child {
   transform: translateX(3px);
 }

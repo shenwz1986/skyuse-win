@@ -290,6 +290,9 @@ const translations = {
   框选工作区: 'Select area',
   框选实时区域: 'Select realtime ROI',
   'UIA 未命中时用视觉 Grounding 兜底': 'Use vision grounding when UIA misses a target',
+  进入实时模式: 'Enter realtime mode',
+  '豆包 Seed-Realtime 屏幕流 · 普通操作自动执行，高风险操作仍需确认':
+    'Doubao Seed-Realtime screen stream · ordinary actions auto-run, high-risk actions need confirmation',
   清除: 'Clear',
   清除实时区域: 'Clear ROI',
   请重新框选屏幕区域: 'Select a screen area again.',
