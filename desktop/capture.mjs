@@ -197,19 +197,30 @@ export function compareEvidence(
 
 // Align two crops of the already masked observations. The model sees
 // only the selected region, never an additional desktop capture.
+export function roiCropRect(width, height, point, { maxWidth = 720, maxHeight = 320 } = {}) {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 48 || height < 48) return null
+  if (!point || ![point.x, point.y].every((n) => n >= 0 && n <= 1000 && Number.isFinite(n))) return null
+  const w = Math.min(maxWidth, width)
+  const h = Math.min(maxHeight, height)
+  return {
+    x: Math.max(0, Math.min(width - w, Math.round((width * point.x) / 1000 - w / 2))),
+    y: Math.max(0, Math.min(height - h, Math.round((height * point.y) / 1000 - h * 0.65))),
+    width: w,
+    height: h,
+  }
+}
+
 export function selectionPanels(nativeImage, before, after, point) {
   if (!before || !after || ![point?.x, point?.y].every(n => n >= 0 && n <= 1000 && Number.isFinite(n))) return
   try {
     const frames = [before, after].map(url => nativeImage.createFromDataURL(url))
     const { width: w, height: h } = frames[0].getSize()
     if (w < 48 || h < 48 || frames.some(f => f.isEmpty() || f.getSize().width !== w || f.getSize().height !== h)) return
-    const width = Math.min(720, w)
-    const height = Math.min(320, h)
-    const x = Math.max(0, Math.min(w - width, Math.round(w * point.x / 1000 - width / 2)))
-    const y = Math.max(0, Math.min(h - height, Math.round(h * point.y / 1000 - height * 0.65)))
-    const parts = frames.map(f => f.crop({ x, y, width, height }).toBitmap({ scaleFactor: 1 }))
-    if (parts.some(p => p.length !== width * height * 4)) return
-    return nativeImage.createFromBitmap(Buffer.concat(parts), { width, height: height * 2 }).toDataURL()
+    const rect = roiCropRect(w, h, point)
+    if (!rect) return
+    const parts = frames.map(f => f.crop(rect).toBitmap({ scaleFactor: 1 }))
+    if (parts.some(p => p.length !== rect.width * rect.height * 4)) return
+    return nativeImage.createFromBitmap(Buffer.concat(parts), { width: rect.width, height: rect.height * 2 }).toDataURL()
   } catch {
     return undefined
   }

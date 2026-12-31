@@ -410,8 +410,8 @@ function notice() {
   $('realtimeNote').hidden = !realtimeProfile
   if (realtimeProfile)
     $('realtimeNote').textContent = en
-      ? 'Realtime mode: desktop control + Doubao Seed-Realtime screen stream (up to 2 FPS; relevant-change frames + 1.5 s heartbeat) + full auto (no approval) + single brain. Pick an area (ROI) to upload and operate only that region, then enter a task.'
-      : '实时模式：桌面控制 + 豆包 Seed-Realtime 屏幕流（最多 2 FPS；变化帧 + 1.5 秒心跳）+ 全自动（跳过确认）+ 单脑。可框选实时区域（ROI），只上传并操作该区域；然后输入任务。'
+      ? 'Realtime mode: desktop control + Doubao Seed-Realtime screen stream (up to 2 FPS; relevant-change frames + 1.5 s heartbeat) + ordinary actions auto-run, while high-risk actions (send/delete/pay/publish/authorize/passwords) always require your confirmation + single brain. Pick an area (ROI) to upload and operate only that region, then enter a task.'
+      : '实时模式：桌面控制 + 豆包 Seed-Realtime 屏幕流（最多 2 FPS；变化帧 + 1.5 秒心跳）+ 普通操作自动执行，发送/删除/支付/发布/授权/密码等高风险操作始终需你确认 + 单脑。可框选实时区域（ROI），只上传并操作该区域；然后输入任务。'
   $('realtimeExtraBox').hidden = !realtimeProfile
   $('modelHelp').hidden = realtimeProfile || !native
   $('advanced').hidden = realtimeProfile
@@ -644,8 +644,8 @@ function notice() {
     parts.length = 0
     parts.push(
       en
-        ? 'Realtime mode: desktop control + Doubao Seed-Realtime screen stream (up to 2 FPS; relevant-change frames + 1.5 s heartbeat) + full auto (no approval) + single brain. Choose an area (ROI), then enter a task.'
-        : '实时模式：桌面控制 + 豆包 Seed-Realtime 屏幕流（最多 2 FPS；变化帧 + 1.5 秒心跳）+ 全自动（跳过确认）+ 单脑。可框选操作区域（ROI）后输入任务。',
+        ? 'Realtime mode: desktop control + Doubao Seed-Realtime screen stream (up to 2 FPS; relevant-change frames + 1.5 s heartbeat) + ordinary actions auto-run, while high-risk actions (send/delete/pay/publish/authorize/passwords) always require your confirmation + single brain. Choose an area (ROI), then enter a task.'
+        : '实时模式：桌面控制 + 豆包 Seed-Realtime 屏幕流（最多 2 FPS；变化帧 + 1.5 秒心跳）+ 普通操作自动执行，发送/删除/支付/发布/授权/密码等高风险操作始终需你确认 + 单脑。可框选操作区域（ROI）后输入任务。',
     )
     if (region)
       parts.push(

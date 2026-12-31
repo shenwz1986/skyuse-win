@@ -119,6 +119,10 @@ test('ui_type, ui_key, ui_scroll, ui_drag, ui_wait and ui_done map to normal act
     parseRealtimeToolCall({ callId: 'a', name: 'ui_type', arguments: '{"text":"hello"}' }),
   )
   assert.deepEqual(type.actions[0], { name: 'type', text: 'hello' })
+  const numericType = actionsForRealtimeTool(
+    parseRealtimeToolCall({ callId: 'n', name: 'ui_type', arguments: '{"text":165}' }),
+  )
+  assert.deepEqual(numericType.actions[0], { name: 'type', text: '165' })
   assert.equal(normalizeRealtimeKey('ctrl+shift+z'), 'primary+shift+z')
   assert.equal(normalizeRealtimeKey('return'), 'enter')
   assert.equal(normalizeRealtimeKey(' ESC '), 'esc')

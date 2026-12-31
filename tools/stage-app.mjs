@@ -87,6 +87,7 @@ const sources = {
     'realtime-tools.mjs',
     'realtime-frames.mjs',
     'realtime-grounding.mjs',
+    'realtime-safety.mjs',
     'viewport.mjs',
   ],
   ui: [

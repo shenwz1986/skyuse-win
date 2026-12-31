@@ -14,6 +14,9 @@ What this fork adds on top of upstream:
 - **Stale-frame guard** — a tool action is rejected with a `stale_screen` receipt if relevant screen change happened after the decision frame (plan-time and pre-execution checks).
 - **Frame gate & ROI** — upload only relevant-change frames plus a 1.5 s heartbeat; realtime Settings has a **Select realtime ROI / Clear ROI** picker; `SKYDIVE_REALTIME_ROI="x,y,w,h"` (0–1 fractions) remains an env fallback.
 - **Grounding fallback** — when `ui_click(target)` matches no UIA control, `SKYDIVE_GROUNDING_URL` can point at any OpenAI-compatible vision endpoint (tested with DashScope `qwen3-vl-plus`) to locate the target from the ROI screenshot; realtime Settings has an on/off toggle, endpoint status and this-run success-rate/last-latency stats.
+- **Realtime hard safety floor** — ordinary actions auto-run, but send/delete/pay/publish/authorize/password/terminal/multiline/dangerous-key actions always pause for explicit confirmation, even in autoApprove; screen text is treated as untrusted data against prompt injection.
+- **Before/After ROI evidence** — opt-in `SKYDIVE_EVIDENCE=1` saves local before-above-after crops and adds `visual.roi` / `visual.before_after` to receipts.
+- **Skyuse MiniBench v1** — 5 deterministic local form tasks with programmatic scoring; 5/5, 4/5 (external takeover), 5/5 across three installed-app runs.
 - **Upstream v0.6.1** — Windows HiDPI/UIPI/SendInput fixes, auto-run for routine steps, checkpointed pause/resume, browser direct navigation, Welcome/startup flow, one-line installers, updater, MCP improvements and more.
 
 - **Chinese guide / 中文说明:** [docs/skyuse-win.zh-CN.md](docs/skyuse-win.zh-CN.md)

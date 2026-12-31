@@ -99,6 +99,8 @@ export function loadConfig(file, env = process.env) {
     groundingKey: (opts.SKYDIVE_GROUNDING_API_KEY || opts.DASHSCOPE_API_KEY || '').trim(),
     groundingEnabled: opts.SKYDIVE_GROUNDING !== '0',
     groundingTimeoutMs: Math.max(1000, Math.min(20000, Number(opts.SKYDIVE_GROUNDING_TIMEOUT_MS) || 8000)),
+    realtimeEvidenceDir: opts.SKYDIVE_EVIDENCE_DIR?.trim() || '',
+    realtimeEvidence: opts.SKYDIVE_EVIDENCE === '1',
   }
 }
 

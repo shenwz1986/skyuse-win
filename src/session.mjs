@@ -11,6 +11,7 @@ import {
   lowRiskClick,
   needsReview,
   ocrTarget,
+  realtimeTool,
   resolveAxBinding,
   toPoint,
   visibleOnly,
@@ -19,6 +20,7 @@ import { PlanningTurn, StalePlan, untilAbort } from './planning-turn.mjs'
 import { Activity } from './activity.mjs'
 import { browserAddress, quickPlan, withdrawnAddress } from './fast.mjs'
 import { planLocal, withdrawn } from './local.mjs'
+import { realtimeSafetyFloor } from './realtime-safety.mjs'
 
 export const COUNTDOWN_MS = 2500
 export const ROUNDS_PER_CHECKPOINT = 20
@@ -994,8 +996,24 @@ export class Session {
         cfg.desktop && !visibleOnly.has(a.name)
           ? task.local
             ? this.host.focusToken?.()
-            : task.focus
+          : task.focus
           : undefined
+      // Realtime normally auto-approves ordinary actions, but high-risk
+      // actions must always pause for an explicit human decision. The floor is
+      // deterministic and independent of the model; keywords can only add a
+      // confirmation, never prove an action safe.
+      const toolMeta = a[realtimeTool] ?? null
+      let safetyFloor = null
+      if (cfg.realtime && cfg.desktop && !task.local && !visibleOnly.has(a.name)) {
+        safetyFloor = realtimeSafetyFloor(a, {
+          toolArgs: toolMeta?.args && typeof toolMeta.args === 'object' ? toolMeta.args : null,
+          focusName: focus == null ? null : focusName(this.host, focus),
+        })
+        if (safetyFloor.blocked) {
+          if (!a.review) a.review = safetyFloor.message
+          this.host.safetyFloor?.(a, safetyFloor, task)
+        }
+      }
       let reuseApproval = false
       const assertFocus = () => {
         if (task.flow?.hold) throw Error('指令未确认，已暂停操作')
@@ -1049,7 +1067,7 @@ export class Session {
         if (!resolved || !task.axContext.lock(resolved.id)) throw new StalePlan('ax')
       }
       const protectedHit = hitsProtected(a)
-      const forceManual = axClick || protectedHit
+      const forceManual = axClick || protectedHit || safetyFloor?.blocked === true
       // A closed stream object can already be reviewed. The actuator is
       // still gated by final validation and the pre-dispatch scene check.
       const shareApproval = !forceManual && groupKeyboard && canShareTaskApproval(a)

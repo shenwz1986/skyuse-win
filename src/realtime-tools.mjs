@@ -266,7 +266,15 @@ export function actionsForRealtimeTool(
       return { actions: [first, second, pause], kind: 'click2', compareAction: first, error: null }
     }
     if (name === 'ui_type') {
-      const text = typeof args.text === 'string' ? args.text : ''
+      // Models occasionally emit a number (e.g. {"text":165}) for a string
+      // argument. Coerce finite numbers so entering a computed total still
+      // works instead of failing the whole tool call.
+      const text =
+        typeof args.text === 'string'
+          ? args.text
+          : typeof args.text === 'number' && Number.isFinite(args.text)
+            ? String(args.text)
+            : ''
       const a = action({ name: 'type', text })
       return { actions: [a], kind: 'input', compareAction: a, error: null }
     }

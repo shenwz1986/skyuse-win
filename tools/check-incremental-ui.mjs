@@ -974,6 +974,10 @@ export async function checkIncrementalUI(browser, origin, lang) {
     lang === 'en' ? 'Entire display (full upload)' : '整个主屏（全屏上传）',
   )
   assert.match(await $('realtimeNote').innerText(), lang === 'en' ? /1\.5 s heartbeat/ : /1\.5 秒心跳/)
+  assert.match(
+    await $('realtimeNote').innerText(),
+    lang === 'en' ? /high-risk actions.*confirmation/ : /高风险操作始终需你确认/,
+  )
   await $('crop').click()
   assert.equal(await $('regionLabel').innerText(), '640 × 480')
   assert(await $('fullScreen').isVisible())

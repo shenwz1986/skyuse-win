@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { visualEvidence, compareEvidence, inspectTarget, isTargetStable, selectionPanels, revalidateAction } from '../desktop/capture.mjs'
+import { visualEvidence, compareEvidence, inspectTarget, isTargetStable, selectionPanels, roiCropRect, revalidateAction } from '../desktop/capture.mjs'
 
 const click = { name: 'click', x: 500, y: 500 }
 const unchanged = { changed: false, target: false, body: false, relevant: false }
@@ -178,6 +178,15 @@ test('selection comparison crops the same region, bounds it and stacks before ab
   assert.equal(selectionPanels(images, 'before', 'moved', click), undefined)
   assert.equal(selectionPanels(images, null, 'after', click), undefined)
   assert.equal(selectionPanels(images, 'before', 'after', { x: NaN, y: 1 }), undefined)
+})
+
+test('roiCropRect bounds the before/after crop around the action point', () => {
+  assert.deepEqual(roiCropRect(1000, 640, { x: 500, y: 500 }), { x: 140, y: 112, width: 720, height: 320 })
+  assert.deepEqual(roiCropRect(1000, 640, { x: 998, y: 20 }), { x: 280, y: 0, width: 720, height: 320 })
+  assert.deepEqual(roiCropRect(640, 400, { x: 0, y: 1000 }), { x: 0, y: 80, width: 640, height: 320 })
+  assert.equal(roiCropRect(47, 640, { x: 500, y: 500 }), null)
+  assert.equal(roiCropRect(1000, 640, { x: NaN, y: 1 }), null)
+  assert.equal(roiCropRect(1000, 640, null), null)
 })
 
 const modal = evidence((x, y) => (x > 22 && x < 129 && y > 9 && y < 43 ? 135 : label(x, y)))

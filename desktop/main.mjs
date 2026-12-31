@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
-import { appendFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { action, delay, isAxClick, isClickHereGoal, lowRiskClick, observedLabel, ocrTarget, pointerAction, realtimeClick2First, realtimeTool, toPoint } from '../src/actions.mjs'
 import { REALTIME_TOOLS, actionsForRealtimeTool, buildRealtimeToolReceipt, parseRealtimeToolCall, realtimeStaleDecision } from '../src/realtime-tools.mjs'
 import { createGroundingStats, groundTarget, recordGrounding } from '../src/realtime-grounding.mjs'
+import { REALTIME_SAFETY_PROMPT } from '../src/realtime-safety.mjs'
 import { checkReplan, checkRisk, confirmListSelection, stepEvidence, decideSpeech, decisionReviewer, expectedEffect, riskReview, routeSpeech } from './dual-brain.mjs'
 import { buildDeciders, configureExecution, developmentDecisions } from './decision-provider.mjs'
 import { DuplexPreview } from './duplex-preview.mjs'
@@ -22,7 +23,7 @@ import { clearPanelPosition, viewport } from '../src/viewport.mjs'
 import { canvasGoal, canvasGoalMet, paletteNames } from '../src/canvas-state.mjs'
 import { Session, defaults } from '../src/session.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
-import { snapshot, snapshotWithMeta, visualEvidence, compareEvidence, inspectTarget, isTargetStable, selectionPanels, revalidateAction } from './capture.mjs'
+import { snapshot, snapshotWithMeta, visualEvidence, compareEvidence, inspectTarget, isTargetStable, selectionPanels, roiCropRect, revalidateAction } from './capture.mjs'
 import { captureDesktopSample, createAxCollector, observeDesktopFrame } from './ax.mjs'
 import { VisualStream } from './visual-stream.mjs'
 import { watchPlanning } from './planning-watch.mjs'
@@ -620,7 +621,10 @@ function realtimeInstructions(task) {
     '坐标使用可见区域内的 0-1000 归一化坐标（左上 0,0，右下 1000,1000）。每轮输出一个能推进任务的实际动作；如果轮到对手或画面正在加载，可输出 wait 等待；需要连续多步时下一轮继续。click2 表示依次点击两处（例如先选棋子再点落点），随后等待 wait 毫秒。' +
     chessHint +
     extra +
-    feedback
+    feedback +
+    '\n' +
+    REALTIME_SAFETY_PROMPT +
+    '\n'
   )
 }
 
@@ -788,7 +792,16 @@ async function resolveUiaToolTarget(target, role, signal) {
         continue
       }
       const res = await collector.snapshot(
-        { target: token, area, panels: [win.getBounds()], display: control.display, excludePid: process.pid },
+        {
+          target: token,
+          area,
+          panels: [win.getBounds()],
+          display: control.display,
+          excludePid: process.pid,
+          // First attempt may pay the one-time cold-start of the PowerShell
+          // UIA helper; retry stays short because the helper is then warm.
+          budgetMs: attempt === 0 ? 6000 : 2500,
+        },
         signal,
       )
       if (!res.ok || !res.observation) {
@@ -1047,6 +1060,38 @@ function guardStaleRealtimeActions(actions, agent) {
   return out
 }
 
+// Opt-in local Before/After ROI evidence for realtime actions. Off by default
+// (screens could contain private data); set SKYDIVE_EVIDENCE=1 for
+// userData/evidence, or SKYDIVE_EVIDENCE_DIR to choose a directory. The crop
+// covers the same region in both frames around the action point and is stored
+// as a single before-above-after PNG; the path is attached to visual.before_after.
+function realtimeEvidenceDirectory() {
+  if (config.realtimeEvidenceDir) return config.realtimeEvidenceDir
+  if (config.realtimeEvidence) return join(app.getPath('userData'), 'evidence')
+  return ''
+}
+
+function saveRealtimeEvidence(beforeEvidence, afterEvidence, point, tool, callId) {
+  const dir = realtimeEvidenceDirectory()
+  if (!dir || !beforeEvidence || !afterEvidence || point?.x == null || point?.y == null) return null
+  try {
+    const panel = selectionPanels(electron.nativeImage, beforeEvidence, afterEvidence, point)
+    if (!panel || typeof panel !== 'string') return null
+    const base64 = panel.split(',')[1] ?? ''
+    if (!base64) return null
+    mkdirSync(dir, { recursive: true })
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    const name = `${stamp}-${String(tool?.name ?? 'action')}-${String(callId ?? 'call').slice(0, 8)}.png`
+    const file = join(dir, name)
+    writeFileSync(file, Buffer.from(base64, 'base64'))
+    realtimeLog('evidence.saved', JSON.stringify({ file, tool: tool?.name ?? null, call_id: callId ?? null }))
+    return file
+  } catch (error) {
+    realtimeLog('evidence.error', error?.message ?? String(error))
+    return null
+  }
+}
+
 // Build and send the role=tool receipt for a completed tool action/wait.
 // `beforeEvidence` is the realtime frame evidence from before the action;
 // `changed` intentionally uses compareEvidence's `relevant` flag so JPEG noise
@@ -1054,7 +1099,7 @@ function guardStaleRealtimeActions(actions, agent) {
 async function finishRealtimeToolCall(
   a,
   task,
-  { started, beforeEvidence = null, signal, errorOverride = null, stale = false } = {},
+  { started, beforeEvidence = null, beforeFrame = null, signal, errorOverride = null, stale = false } = {},
 ) {
   const tool = a?.[realtimeTool]
   if (!tool) return
@@ -1066,10 +1111,13 @@ async function finishRealtimeToolCall(
     let changed = false
     if (ok) {
       let afterEvidence = null
+      let afterFrame = null
       try {
-        afterEvidence = visualEvidence(electron.nativeImage, await image(signal, true))
+        afterFrame = await image(signal, true)
+        afterEvidence = visualEvidence(electron.nativeImage, afterFrame)
       } catch {
         afterEvidence = null
+        afterFrame = null
       }
       if (beforeEvidence && afterEvidence) {
         try {
@@ -1078,6 +1126,28 @@ async function finishRealtimeToolCall(
           })
           visual = { pixels_changed: info.changed, target: info.target, body: info.body, relevant: info.relevant }
           changed = Boolean(info.relevant)
+          const pointAct = tool.compareAction ?? a
+          if (pointAct?.x != null && pointAct?.y != null) {
+            try {
+              // visualEvidence carries the source pixel size; use it so no
+              // extra decode is needed. Raw frames are only captured for the
+              // opt-in Before/After crop below.
+              const roi = roiCropRect(
+                beforeEvidence.sourceWidth ?? beforeEvidence.width,
+                beforeEvidence.sourceHeight ?? beforeEvidence.height,
+                pointAct,
+              )
+              if (roi) visual.roi = roi
+            } catch {}
+            const evidencePath = saveRealtimeEvidence(
+              beforeFrame,
+              afterFrame,
+              { x: pointAct.x, y: pointAct.y },
+              tool,
+              tool.callId,
+            )
+            if (evidencePath) visual.before_after = evidencePath
+          }
         } catch {}
       }
     }
@@ -1212,6 +1282,20 @@ function finishRealtimeTask(task) {
 const host = {
   timing,
   finishTask: finishRealtimeTask,
+  safetyFloor(a, safety, task) {
+    const tool = a?.[realtimeTool]
+    realtimeLog(
+      'safety.floor',
+      JSON.stringify({
+        tool: tool?.name ?? a?.name ?? null,
+        target: tool?.args?.target ?? null,
+        key: a?.key ?? null,
+        text_length: typeof a?.text === 'string' ? a.text.length : null,
+        reason: safety?.reason ?? null,
+        message: safety?.message ?? '',
+      }),
+    )
+  },
   async afterWait(a, task, cfg, signal) {
     if (!a?.[realtimeTool] || a[realtimeTool].ack === false) return
     await finishRealtimeToolCall(a, task, {
@@ -1601,11 +1685,20 @@ const host = {
       }
       const firstClick2 = cfg.realtime ? a[realtimeClick2First] : null
       let click2Before = null
+      let evidenceBeforeFrame = null
       if (firstClick2) {
         try {
-          click2Before = visualEvidence(electron.nativeImage, await image(signal, true))
+          evidenceBeforeFrame = await image(signal, true)
+          click2Before = visualEvidence(electron.nativeImage, evidenceBeforeFrame)
         } catch {
           click2Before = null
+        }
+      } else if (toolCall && toolActive && realtimeEvidenceDirectory()) {
+        // Opt-in: capture a raw before frame for the Before/After ROI evidence.
+        try {
+          evidenceBeforeFrame = await image(signal, true)
+        } catch {
+          evidenceBeforeFrame = null
         }
       }
       await control.perform(a, cfg, signal, assertFocus, beforePress, verifyAx)
@@ -1646,7 +1739,12 @@ const host = {
       }
       if (toolCall && toolActive) {
         await delay(80, signal)
-        await finishRealtimeToolCall(a, session.task, { started, beforeEvidence: toolBefore, signal })
+        await finishRealtimeToolCall(a, session.task, {
+          started,
+          beforeEvidence: toolBefore,
+          beforeFrame: evidenceBeforeFrame,
+          signal,
+        })
       }
       if (stream.active) stream.invalidate()
       timing(a.name, started)

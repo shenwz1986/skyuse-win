@@ -244,7 +244,12 @@ export function createWindowsUiaCollector({
       budgetOverride != null ? budgetOverride : defaultBudgetMs + (warmed ? 0 : coldStartGraceMs),
     )
     const deadline = startedAt + budget
-    const started = await ensureStarted(Math.max(100, Math.min(budget, 2500)))
+    // A cold PowerShell + .NET UIAutomation helper can take several seconds
+    // on a busy desktop (e.g. a browser just opened). The old 2.5 s cap turned
+    // that into a spurious helper_start_timeout and forced grounding even when
+    // the target was a perfectly normal UIA control. The request budget still
+    // bounds the wait; this only lets the helper finish starting within it.
+    const started = await ensureStarted(Math.max(100, Math.min(budget, 8000)))
     if (!started || !child || !ready) {
       return { ok: false, reason: lastError || 'helper_unavailable', stats: { elapsedMs: round(now() - startedAt) } }
     }
@@ -294,7 +299,7 @@ export function createWindowsUiaCollector({
     warmup() {
       if (closed || !supported) return false
       if (child && ready) return true
-      void ensureStarted(3000)
+      void ensureStarted(8000)
       return true
     },
     async snapshot(body = {}, signal) {
