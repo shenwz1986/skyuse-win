@@ -113,7 +113,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice })
     if (caps.platform !== 'darwin') {
       box.textContent = caps.platform === 'linux'
         ? t('桌面控制需要 X11 会话。Wayland 下仍可使用练习画布。')
-        : t('请让 Open Skydive 与目标应用使用相同的权限级别。')
+        : t('请让 skyuse 与目标应用使用相同的权限级别。')
       return
     }
     const access = await call('permissions')
@@ -227,8 +227,8 @@ export function createLaunch({ call, connected, settings, practice, micDevice })
     const modelLabel = ready ? model?.model || recipient : recipient
     if (guideEnabled) {
       $('launchDisclosure').textContent = en
-        ? `Audio stays local. ${recipient} receives ${axEnabled ? 'commands, recent actions and main screen images' : 'partial transcripts, commands, recent actions and main screen images'}. API fees may apply. Open Skydive will only draw annotations on screen without clicking or typing. Press Esc twice to exit.`
-        : `语音在本机识别。${recipient} 接收${axEnabled ? '指令、近期操作和主屏截图' : '转写片段、指令、近期操作和主屏截图'}，可能计费。Open Skydive 只会在屏幕上绘制标注，不会点击或输入。双按 Esc 退出。`
+        ? `Audio stays local. ${recipient} receives ${axEnabled ? 'commands, recent actions and main screen images' : 'partial transcripts, commands, recent actions and main screen images'}. API fees may apply. skyuse will only draw annotations on screen without clicking or typing. Press Esc twice to exit.`
+        : `语音在本机识别。${recipient} 接收${axEnabled ? '指令、近期操作和主屏截图' : '转写片段、指令、近期操作和主屏截图'}，可能计费。skyuse 只会在屏幕上绘制标注，不会点击或输入。双按 Esc 退出。`
       if (axEnabled) {
         $('launchDisclosure').textContent +=
           ' ' +

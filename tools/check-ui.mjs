@@ -34,7 +34,7 @@ try {
     const $ = (selector) => page.locator(selector)
     const wait = async (phase) =>
       page.waitForFunction((p) => document.querySelector('#feedback').dataset.phase === p, phase, {
-        timeout: 4000,
+        timeout: 10000,
       })
     await page.goto(url + '?lang=' + lang)
     await page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })

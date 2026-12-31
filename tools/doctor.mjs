@@ -13,7 +13,7 @@ if (process.argv.includes('--json')) {
   console.log(JSON.stringify({ platform: report.platform, ok: report.ok, checks }, null, 2))
 } else {
   const badges = { ok: '[OK]     ', warn: '[WARN]   ', missing: '[MISSING]' }
-  console.log(`Open Skydive Doctor (${report.platform})\n`)
+  console.log(`skyuse Doctor (${report.platform})\n`)
   for (const item of report.checks) {
     console.log(`${badges[item.status]} ${item.label}: ${item.detail}`)
     if (item.fix) console.log(`          -> ${item.fix}`)

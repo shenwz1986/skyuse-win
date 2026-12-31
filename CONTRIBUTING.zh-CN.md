@@ -67,7 +67,7 @@
 
 - Windows 版本、屏幕分辨率与缩放、Node/Electron 版本；
 - 复现步骤、期望结果与实际结果；
-- 已脱敏的日志（实时模式日志：`%APPDATA%\Open Skydive\realtime.log`）；
+- 已脱敏的日志（实时模式日志：`%APPDATA%\skyuse\realtime.log`）；
 - 必要的截图（请先去掉密钥与个人信息）。
 
 一般问题与想法可以在 [Discussions](https://github.com/shenwz1986/skyuse-win/discussions) 或 Issue 里讨论。

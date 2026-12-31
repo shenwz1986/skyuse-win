@@ -12,7 +12,7 @@
 
 We downloaded and studied the standalone Windows app `cyanseek/OpenSkydive-Windows` (v0.8.1, C#/WPF) and ported its pointer-guided interaction (`click here` / `click it`). Its native Windows OCR, UIA minimized-window reading/app launch and Excel/PowerPoint chart editing were evaluated but not ported (they require separate native Windows components).
 
-The in-app brand and installer name remain **Open Skydive** for upstream packaging compatibility; the repository and npm package are named **skyuse-win**.
+The user-facing app/window name, local install directory, shortcuts and Add/Remove display name are now **skyuse**; upstream attribution, license, historical release asset names (`Open-Skydive-*`) and log/cache compatibility paths keep Open Skydive. The repository and npm package are named **skyuse-win**.
 
 ## Quick start
 
@@ -204,6 +204,16 @@ To go beyond “the model said done” and two painted buttons, I added a repeat
   2. UIA helper cold start capped at 2.5 s produced `helper_start_timeout` on a busy desktop (all targets fell back to grounding) → helper start cap 8 s, warmup 8 s, first snapshot budget 6 s; UIA hits on buttons/radios returned.
   3. The first 0/5 run exposed unreliable first-snapshot normalised coordinates for text fields (buttons were corrected by a second `snapWithUia` snapshot) and that clicking a WPF label did not focus its field; the benchmark text fields now use grounding and labels focus on click, yielding stable 5/5.
 - **Limits**: only five local form tasks, one machine/model, not a standard OSWorld/Skydive-Arena benchmark and not comparable to public leaderboards; trial 7's takeover shows long tasks can still be interrupted by physical input; dynamic vision/audio/Skydive-Arena were not tested, so no general “pass” claim.
+
+## Brand rename: Open Skydive -> skyuse
+
+The user-facing **Open Skydive** name is now **skyuse** (lowercase), applied to source, UI and the local installed copy; upstream attribution and compatibility paths are intentionally retained:
+
+- **UI**: `<title>`, top-bar brand, welcome heading “欢迎使用 skyuse”, permission/AX copy, Doctor, MCP descriptions and `serverInfo.name` now say skyuse; `package.json` `productName` is `skyuse` (npm package remains `skyuse-win`).
+- **Local install**: `%LOCALAPPDATA%\Programs\skyuse`, `skyuse.exe`, desktop `skyuse.lnk`, Start Menu folder `skyuse`, Add/Remove display name `skyuse`; `install-voice.cmd` points to `skyuse.exe`. Old Open Skydive shortcuts, directory and registry entry were removed.
+- **Profile migration**: `userData` moved from `%APPDATA%\Open Skydive` to `%APPDATA%\skyuse` (renamed on this machine; source also migrates on startup: rename legacy profile when no new one exists, otherwise copy when `connection.json` / `Local Storage` are missing), keeping `connection.json`, Local Storage and `realtime.log`.
+- **Kept for compatibility/attribution**: upstream Open Skydive attribution in NOTICE/LICENSE/docs; voice cache `~/.cache/open-skydive` (avoids re-downloading the speech pack); `SKYDIVE_*` env vars; historical `Open-Skydive-*` release asset names and updater/packaging upstream-compatible paths (no new Windows installer was built this round and the packaging pipeline was not wholesale renamed).
+- **Tests**: after rename, unit suite still **815 tests: 812 pass, 3 skipped, 0 failed**; `check-ui` (Edge) passed (UI test default timeout raised 5s→15s and wait 4s→10s only because this machine was under heavy background load; assertions unchanged).
 
 ## Measured performance (Windows 10, 1920×1080, 125% scaling)
 

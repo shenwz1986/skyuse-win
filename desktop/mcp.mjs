@@ -259,7 +259,7 @@ export const TOOLS = [
           minItems: 1,
           maxItems: 8,
           items: { type: 'object' },
-          description: 'Open Skydive visual actions: mark, arrow, draw, or clear.',
+          description: 'skyuse visual actions: mark, arrow, draw, or clear.',
         },
       },
     },
@@ -267,14 +267,14 @@ export const TOOLS = [
   {
     name: 'skydive_act',
     description:
-      'Validate and optionally execute desktop actions (click, doubleClick, rightClick, move, drag, scroll, type, key, wait) or a natural local command. Dry-run by default; pass live: true with an active Open Skydive desktop bridge to run through the approval gate and pointer takeover monitor.',
+      'Validate and optionally execute desktop actions (click, doubleClick, rightClick, move, drag, scroll, type, key, wait) or a natural local command. Dry-run by default; pass live: true with an active skyuse desktop bridge to run through the approval gate and pointer takeover monitor.',
     inputSchema: {
       type: 'object',
       properties: {
         actions: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'object' } },
         command: { type: 'string', description: 'Natural local command in English or Chinese (e.g. "scroll down").' },
         goal: { type: 'string', description: 'Short label shown in the desktop approval bar.' },
-        live: { type: 'boolean', description: 'Set true to dispatch to the running Open Skydive desktop bridge.' },
+        live: { type: 'boolean', description: 'Set true to dispatch to the running skyuse desktop bridge.' },
         ocr_lang: { type: 'string' },
         image_path: { type: 'string' },
         image_url: { type: 'string' },
@@ -309,7 +309,7 @@ export const TOOLS = [
   },
   {
     name: 'skydive_stop',
-    description: 'Stop any active Open Skydive desktop task, cancel pending approvals, and optionally clear overlays.',
+    description: 'Stop any active skyuse desktop task, cancel pending approvals, and optionally clear overlays.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -594,7 +594,7 @@ export function createMcpServer({
                   mode: 'dry-run',
                   actions: list,
                   descriptions: list.map(describe),
-                  note: 'Start Open Skydive with SKYDIVE_MCP_PORT and SKYDIVE_MCP_TOKEN to draw live annotations on screen.',
+                  note: 'Start skyuse with SKYDIVE_MCP_PORT and SKYDIVE_MCP_TOKEN to draw live annotations on screen.',
                 },
                 null,
                 2,
@@ -628,7 +628,7 @@ export function createMcpServer({
       const cmd = !args.actions && typeof args.command === 'string' ? args.command.trim() : ''
       if (live && cmd) {
         if (!bridge) {
-          throw Error('Desktop bridge not configured. Set SKYDIVE_MCP_PORT and SKYDIVE_MCP_TOKEN on both Open Skydive and the MCP server.')
+          throw Error('Desktop bridge not configured. Set SKYDIVE_MCP_PORT and SKYDIVE_MCP_TOKEN on both skyuse and the MCP server.')
         }
         // Validate syntax locally first, then hand the command to the desktop Session so
         // local OCR and post-hover verifyOcrClick execute against the live screen.
@@ -686,7 +686,7 @@ export function createMcpServer({
                   mode: 'dry-run',
                   actions: resolved,
                   descriptions: resolved.map(describe),
-                  note: 'Pass live: true with an active Open Skydive desktop bridge to execute with approval and pointer takeover.',
+                  note: 'Pass live: true with an active skyuse desktop bridge to execute with approval and pointer takeover.',
                 },
                 null,
                 2,
@@ -696,7 +696,7 @@ export function createMcpServer({
         }
       }
       if (!bridge) {
-        throw Error('Desktop bridge not configured. Set SKYDIVE_MCP_PORT and SKYDIVE_MCP_TOKEN on both Open Skydive and the MCP server.')
+        throw Error('Desktop bridge not configured. Set SKYDIVE_MCP_PORT and SKYDIVE_MCP_TOKEN on both skyuse and the MCP server.')
       }
       const res = await bridge.act(resolved, args.goal || 'MCP action', signal)
       return {
@@ -816,7 +816,7 @@ export function createMcpServer({
           result: {
             protocolVersion: PROTOCOL,
             capabilities: { tools: {} },
-            serverInfo: { name: 'open-skydive', version: manifest.version },
+            serverInfo: { name: 'skyuse', version: manifest.version },
           },
         }
       }

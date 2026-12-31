@@ -67,7 +67,7 @@ Use the GitHub issue templates. Include:
 
 - Windows version, display resolution and scaling, Node/Electron version;
 - steps to reproduce, expected vs. actual behavior;
-- logs with secrets/tokens redacted (`%APPDATA%\Open Skydive\realtime.log` for realtime mode);
+- logs with secrets/tokens redacted (`%APPDATA%\skyuse\realtime.log` for realtime mode);
 - screenshots when useful, with keys/personal information removed.
 
 For general questions and ideas, use [Discussions](https://github.com/shenwz1986/skyuse-win/discussions) or open an issue.

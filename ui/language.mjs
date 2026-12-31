@@ -33,7 +33,7 @@ const translations = {
   '选一个服务商，填入密钥即可开始。语音包可稍后安装。': 'Choose a provider and enter your key. You can set up speech later.',
   'OpenAI API 密钥': 'OpenAI API key',
   '桌面控制需要 X11 会话。Wayland 下仍可使用练习画布。': 'Desktop control requires X11. The practice canvas works on Wayland.',
-  '请让 Open Skydive 与目标应用使用相同的权限级别。': 'Run Open Skydive and the target app at the same privilege level.',
+  '请让 skyuse 与目标应用使用相同的权限级别。': 'Run skyuse and the target app at the same privilege level.',
   辅助功能: 'Accessibility',
   屏幕录制: 'Screen Recording',
   '请在系统设置中授权，按提示重启应用。': 'Allow access in System Settings. Restart the app if prompted.',

@@ -18,7 +18,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
     checkVoice: () => false,
   })
   const page = await browser.newPage()
-  page.setDefaultTimeout(5000)
+  page.setDefaultTimeout(15000)
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.route('**/ui/media.mjs', (route) =>

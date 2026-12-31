@@ -4,7 +4,7 @@
 
 - 许可证：[Apache-2.0](../LICENSE)（与上游一致）
 - 上游项目：<https://github.com/Valen-Team/open-skydive>
-- 应用内名称与安装包名仍为 **Open Skydive**，目的是保持上游打包、安装路径与升级兼容；仓库和 npm 包名为 **skyuse-win**。
+- 用户可见的应用/窗口名称、本机安装目录、快捷方式与 Add/Remove 显示名已改为 **skyuse**；上游署名、许可证、历史 Release 资产名（`Open-Skydive-*`）与日志/缓存兼容路径保留 Open Skydive；仓库和 npm 包名为 **skyuse-win**。
 
 ## 1. 新增功能
 
@@ -245,6 +245,16 @@ Windows 以前只有 macOS AX 有“控件 ID”能力；本版本补上 **Windo
   3. 首轮 0/5 暴露：first-snapshot 对文本框的归一化坐标不可靠（按钮经 `snapWithUia` 二次快照能修正），且点标签不会聚焦输入框；benchmark 文本控件改走 grounding，并给标签加点击聚焦后稳定 5/5。
 - **局限**：仅 5 个本地表单任务、单机单模型、非 OSWorld/Skydive-Arena 标准基准，不能与公开榜直接比较；trial 7 的接管说明长任务仍会被外部输入打断；未测动态视觉/音频/Skydive-Arena，不能宣称“全面达标”。
 
+### 1.19 品牌更名为 skyuse
+
+用户可见的 **Open Skydive → skyuse**（全小写）更名，已应用到源码、UI 与本机安装版；上游署名和兼容路径刻意保留：
+
+- **UI**：`<title>`、顶栏 brand、欢迎标题「欢迎使用 skyuse」、权限/AX 提示、Doctor、MCP 工具描述与 `serverInfo.name` 均改为 skyuse；`package.json` 的 `productName` 改为 `skyuse`（npm 包名仍 `skyuse-win`）。
+- **本机安装**：安装目录 `%LOCALAPPDATA%\Programs\skyuse`、主程序 `skyuse.exe`、桌面 `skyuse.lnk`、开始菜单 `skyuse` 文件夹、`Add/Remove` 显示名 `skyuse`；`install-voice.cmd` 指向 `skyuse.exe`。旧 `Open Skydive` 快捷方式、目录与注册表项已移除。
+- **用户数据迁移**：`userData` 从 `%APPDATA%\Open Skydive` 迁至 `%APPDATA%\skyuse`（本机已重命名；源码在启动早期检测旧 profile，若新 profile 不存在则 rename，存在则按 `connection.json` / `Local Storage` 缺失情况复制）；`connection.json`、Local Storage、`realtime.log` 保留。
+- **保留的兼容/上游署名**：`NOTICE`、`LICENSE` 与文档中的 Open Skydive 上游署名；语音缓存 `~/.cache/open-skydive`（避免重新下载离线语音包）；`SKYDIVE_*` 环境变量；历史 Release 资产名 `Open-Skydive-*` 与 updater/打包脚本中的上游兼容路径（本轮未重新打 Windows 安装包，未整包重命名打包流水线）。
+- **测试**：更名后全量单测仍 **815 项：812 通过、3 跳过、0 失败**；`check-ui`（Edge）全过（因本机后台负载较高，把 UI 测试的默认超时从 5s 提到 15s、等待从 4s 提到 10s，未改断言）。
+
 ## 2. 配置
 
 复制 `.env.example` 为 `.env`，按需填写。**不要提交 `.env`，不要把真实 Key 写进代码、README 或截图。**
@@ -286,7 +296,7 @@ npm test
 
 ## 4. 实时模式使用步骤
 
-1. 完全退出并重新打开 Open Skydive。
+1. 完全退出并重新打开 skyuse。
 2. 控制设置 → 使用模式选 **「实时模式（豆包实时屏幕流 · 全自动）」**。
 3. 需要时点「框选工作区」；棋类任务建议**只框住棋盘本身**。
 4. 可选：在「补充说明（可选）」中补充走法或坐标提示（例如棋盘九列/十行坐标标定）。

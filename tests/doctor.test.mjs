@@ -187,7 +187,7 @@ test('doctor CLI --json prints only summary fields, hides credentials and keeps 
 
   assert.equal(text.error, undefined)
   assert.equal(json.error, undefined)
-  assert.match(text.stdout, /^Open Skydive Doctor \(/)
+  assert.match(text.stdout, /^skyuse Doctor \(/)
   assert.match(text.stdout, /^\[(OK|WARN|MISSING)\] /m)
   assert.doesNotMatch(text.stdout, /"platform"/)
 

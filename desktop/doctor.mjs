@@ -71,7 +71,7 @@ function checkPlatformPermissions(platform, env, systemPreferences, arch) {
           label: 'macOS Accessibility',
           status: trusted ? 'ok' : 'missing',
           detail: trusted ? 'granted' : 'not granted',
-          fix: trusted ? '' : 'Enable Open Skydive in System Settings → Privacy & Security → Accessibility.',
+          fix: trusted ? '' : 'Enable skyuse in System Settings → Privacy & Security → Accessibility.',
           settingsUrl: MAC_SETTINGS_URLS.accessibility,
         },
         {
@@ -79,7 +79,7 @@ function checkPlatformPermissions(platform, env, systemPreferences, arch) {
           label: 'macOS Screen Recording',
           status: screen === 'granted' ? 'ok' : 'missing',
           detail: screen,
-          fix: screen === 'granted' ? '' : 'Enable Open Skydive in System Settings → Privacy & Security → Screen Recording.',
+          fix: screen === 'granted' ? '' : 'Enable skyuse in System Settings → Privacy & Security → Screen Recording.',
           settingsUrl: MAC_SETTINGS_URLS.screen,
         },
         {

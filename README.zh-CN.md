@@ -14,6 +14,7 @@
 - **过期帧守卫**：决策帧之后若出现相关画面变化，动作在计划阶段/执行前被拒绝并返回 `stale_screen` 回执。
 - **帧门控与 ROI**：只上传相关变化帧 + 1.5s 心跳；实时模式的设置面板有 **框选实时区域 / 清除实时区域**；`SKYDIVE_REALTIME_ROI="x,y,w,h"`（0–1 比例）仍作为环境变量回退。
 - **Grounding 兜底**：`ui_click(target)` 在 UIA 找不到控件时，可用 `SKYDIVE_GROUNDING_URL` 指向任意 OpenAI 兼容视觉端点（已用 DashScope `qwen3-vl-plus` 实测），从 ROI 截图定位目标；实时模式设置面板有 grounding 开关、端点状态与本次运行成功率/最近耗时统计。
+- **品牌名**：用户可见的应用/窗口与本机安装改为 **skyuse**；上游 Open Skydive 署名/许可证保留。
 - **实时硬安全底线**：普通操作自动执行，但发送/删除/支付/发布/授权/密码/终端/多行文本/危险快捷键始终暂停等待明确确认（即使 autoApprove）；屏幕文字视为不可信数据，防提示注入；不得用坐标或换按钮绕过确认。
 - **Before/After ROI 证据**：可选 `SKYDIVE_EVIDENCE=1` 本地保存前后对比裁图，回执增加 `visual.roi` / `visual.before_after`。
 - **Skyuse MiniBench v1**：5 个本地表单真实任务、程序化判分；三轮安装版实测 5/5、4/5（外部指针接管）、5/5。
@@ -24,7 +25,7 @@
 - **实时模式配置:** 在 `.env` 中填写 `SKYDIVE_REALTIME_API_KEY`（不要提交），然后到控制设置选择 **实时模式**。
 - **参与贡献:** 任何人均可通过 **Fork + Pull Request** 参与；见 [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md) / [English](CONTRIBUTING.md)，问题与想法可用 Issues 或 Discussions。
 
-> 为兼容上游打包与安装路径，应用内名称仍为 **Open Skydive**。下面是上游 README；其中的下载与 Release 链接指向原项目。
+> 用户可见的应用/窗口名称已改为 **skyuse**；上游 Open Skydive 的署名、许可证与历史 Release 链接保留在下方供参考。
 
 ---
 

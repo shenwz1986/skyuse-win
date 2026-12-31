@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { action, delay, isAxClick, isClickHereGoal, lowRiskClick, observedLabel, ocrTarget, pointerAction, realtimeClick2First, realtimeTool, toPoint } from '../src/actions.mjs'
 import { REALTIME_TOOLS, actionsForRealtimeTool, buildRealtimeToolReceipt, parseRealtimeToolCall, realtimeStaleDecision } from '../src/realtime-tools.mjs'
 import { createGroundingStats, groundTarget, recordGrounding } from '../src/realtime-grounding.mjs'
@@ -49,6 +49,29 @@ import { createRealtimeGuard, observeRealtimeTurn, realtimeGuardFeedback, realti
 import { sameWindowUrl, shortcutCandidates, shouldMinimizeOnClose } from './window-policy.mjs'
 
 const { app, BrowserWindow, Menu, globalShortcut, ipcMain, screen, shell, systemPreferences } = electron
+// Brand rename: keep an existing profile when the product name changes from
+// "Open Skydive" to "skyuse". Runs before any app.getPath('userData') user.
+try {
+  app.setName('skyuse')
+  const legacyProfile = join(app.getPath('appData'), 'Open Skydive')
+  const nextProfile = app.getPath('userData')
+  if (legacyProfile !== nextProfile && existsSync(legacyProfile)) {
+    if (!existsSync(nextProfile)) {
+      try {
+        renameSync(legacyProfile, nextProfile)
+      } catch {}
+    }
+    if (
+      existsSync(legacyProfile) &&
+      !existsSync(join(nextProfile, 'connection.json')) &&
+      !existsSync(join(nextProfile, 'Local Storage'))
+    ) {
+      try {
+        cpSync(legacyProfile, nextProfile, { recursive: true, force: false, errorOnExist: false })
+      } catch {}
+    }
+  }
+} catch {}
 const screenshotSize = (frame) => electron.nativeImage.createFromDataURL(frame).getSize()
 const nativePlanner = (slot, provider) => createNativePlanner(slot, provider, screenshotSize)
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
@@ -2647,7 +2670,7 @@ else app.whenReady().then(async () => {
         },
       })
     } catch (e) {
-      console.error('[open-skydive] MCP bridge failed to start:', e?.message || e)
+      console.error('[skyuse] MCP bridge failed to start:', e?.message || e)
     }
   }
 })
